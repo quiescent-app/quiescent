@@ -103,6 +103,7 @@ describe("Account profile saving", () => {
 
   beforeEach(() => {
     vi.mocked(useIsMobile).mockReturnValue(false);
+    vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
     completed = false;
     uploadFails = false;
     deleteFails = false;
@@ -204,7 +205,7 @@ describe("Account profile saving", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/auth/logout"))).toBe(false);
 
     fireEvent.click(logout);
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/auth/logout"))).toHaveLength(1);
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo-preview");
   });
@@ -215,7 +216,7 @@ describe("Account profile saving", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -266,9 +267,9 @@ describe("Account profile saving", () => {
     rejectSession = true;
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.pathname).toBe("/signin");
     expect(confirm).not.toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo-preview");
 

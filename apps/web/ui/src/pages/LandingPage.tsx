@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { File, Mail, Puzzle, X } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
 import PrivacyPolicyDialog from "@/components/custom/PrivacyPolicyDialog";
@@ -73,13 +73,19 @@ function SavedTurtle({ size, walking = false }: { size: number; walking?: boolea
 
 export default function LandingPage() {
   const { status } = useAuth();
+
+  if (status === "loading") {
+    return <main className="min-h-screen p-8 text-sm text-muted-foreground" role="status">Restoring your session…</main>;
+  }
+
+  return status === "authenticated" ? <Navigate to="/library" replace /> : <LandingContent />;
+}
+
+function LandingContent() {
   const { hash, key } = useLocation();
   const { theme, nextTheme, toggleTheme } = usePublicTheme();
-  const signedIn = status === "authenticated";
   const startAction = (
-    <Link className="landing-button" to={signedIn ? "/library" : "/signin"}>
-      {signedIn ? "Open your library" : "Get started"}
-    </Link>
+    <Link className="landing-button" to="/signin">Get started</Link>
   );
   const chromeStoreUrl = import.meta.env.VITE_CHROME_WEB_STORE_URL?.trim()
     || "https://chromewebstore.google.com/search/Quiescent";
@@ -118,7 +124,7 @@ export default function LandingPage() {
           </nav>
           <div className="landing-header-actions">
             <PublicThemeToggle nextTheme={nextTheme} onToggle={toggleTheme} />
-            <Link to={signedIn ? "/library" : "/signin"}>{signedIn ? "My library" : "Sign in"}</Link>
+            <Link to="/signin">Sign in</Link>
             {installAction}
           </div>
         </div>

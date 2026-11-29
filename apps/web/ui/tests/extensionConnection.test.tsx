@@ -1,16 +1,17 @@
+import "@testing-library/jest-dom/vitest";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import routes from "../src/App";
 import { AuthContext, type AuthContextType } from "../src/auth/AuthContext";
 import { connectExtension } from "../src/auth/connectExtension";
-import LoginPage from "../src/pages/LoginPage";
-import PrivacyPage from "../src/pages/PrivacyPage";
-import SignupPage from "../src/pages/SignupPage";
 
 vi.mock("../src/auth/connectExtension", () => ({ connectExtension: vi.fn() }));
 
 const extensionId = "a".repeat(32);
+const credentials = { email: "reader@example.com", password: "password123" };
 
 function renderAuth(path: string, status: AuthContextType["status"] = "unauthenticated") {
   const login = vi.fn().mockResolvedValue(undefined);
@@ -23,20 +24,19 @@ function renderAuth(path: string, status: AuthContextType["status"] = "unauthent
     logout: vi.fn().mockResolvedValue(undefined),
     updateProfile: vi.fn().mockResolvedValue(undefined),
   };
-  const view = render(
-    <AuthContext.Provider value={context}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signin" element={<LoginPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-          <Route path="/library" element={<p>Library</p>} />
-        </Routes>
-      </MemoryRouter>
-    </AuthContext.Provider>,
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const renderSession = (currentStatus: AuthContextType["status"]) => (
+    <AuthContext.Provider value={{ ...context, status: currentStatus }}>
+      <RouterProvider router={router} />
+    </AuthContext.Provider>
   );
-  return { ...view, context, login, signUp };
+  const { rerender } = render(renderSession(status));
+  return { login, signUp, authenticate: () => rerender(renderSession("authenticated")) };
+}
+
+function fillCredentials() {
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: credentials.email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: credentials.password } });
 }
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe("extension auth handoff", () => {
   });
 
   it("preserves the extension ID when visiting the privacy policy", () => {
-    renderAuth(`/login?extensionId=${extensionId}`);
+    renderAuth(`/signup?extensionId=${extensionId}`);
     fireEvent.click(screen.getByRole("link", { name: "Privacy Policy" }));
     fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
     expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href"))
@@ -67,22 +67,14 @@ describe("extension auth handoff", () => {
 
   it.each(["login", "signup"])("connects after %s", async (page) => {
     const auth = renderAuth(`/${page}?extensionId=${extensionId}`);
-    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "reader@example.com" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /agree to the privacy policy/i }));
+    fillCredentials();
+    if (page === "signup") {
+      fireEvent.click(screen.getByRole("checkbox", { name: /agree to the privacy policy/i }));
+    }
     fireEvent.click(screen.getByRole("button", { name: page === "login" ? "Sign in" : "Create account" }));
-    await waitFor(() => expect(page === "login" ? auth.login : auth.signUp).toHaveBeenCalledOnce());
+    await waitFor(() => expect(page === "login" ? auth.login : auth.signUp).toHaveBeenCalledExactlyOnceWith(credentials));
 
-    auth.context.status = "authenticated";
-    auth.rerender(
-      <AuthContext.Provider value={{ ...auth.context }}>
-        <MemoryRouter initialEntries={[`/${page}?extensionId=${extensionId}`]}>
-          <Routes>
-            <Route path={`/${page}`} element={page === "login" ? <LoginPage /> : <SignupPage />} />
-          </Routes>
-        </MemoryRouter>
-      </AuthContext.Provider>,
-    );
+    auth.authenticate();
     await waitFor(() => expect(connectExtension).toHaveBeenCalledWith(extensionId));
     expect(await screen.findByText("Extension connected")).toBeTruthy();
   });
@@ -91,4 +83,19 @@ describe("extension auth handoff", () => {
     renderAuth(`/login?extensionId=${extensionId}`, "authenticated");
     await waitFor(() => expect(connectExtension).toHaveBeenCalledWith(extensionId));
   });
+});
+
+it("requires agreement before a sign-up can submit", async () => {
+  const { signUp } = renderAuth("/signup");
+  fillCredentials();
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Create account" });
+
+  expect(submit).toBeDisabled();
+  fireEvent.submit(submit.form!);
+  expect(signUp).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /agree to the privacy policy/i }));
+  expect(submit).toBeEnabled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(signUp).toHaveBeenCalledExactlyOnceWith(credentials));
 });

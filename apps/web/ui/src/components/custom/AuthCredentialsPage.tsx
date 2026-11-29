@@ -41,10 +41,11 @@ export default function AuthCredentialsPage({ mode }: { mode: keyof typeof pageC
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitDisabled = submitting || (creatingAccount && !agreed);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!agreed || submitting) return;
+    if (submitDisabled) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -64,7 +65,7 @@ export default function AuthCredentialsPage({ mode }: { mode: keyof typeof pageC
   return (
     <AuthPageLayout title={copy.title} description={copy.description}>
       <form className="auth-form" onSubmit={handleSubmit}>
-        <AuthPrivacyConsent agreed={agreed} onChange={setAgreed} />
+        {creatingAccount && <AuthPrivacyConsent agreed={agreed} onChange={setAgreed} />}
 
         <div className="auth-field">
           <label htmlFor={`${mode}-email`}>Email address</label>
@@ -98,7 +99,7 @@ export default function AuthCredentialsPage({ mode }: { mode: keyof typeof pageC
 
         {error && <p className="auth-error" role="alert">{error}</p>}
 
-        <Button className="auth-submit" disabled={!agreed || submitting} size="lg" type="submit">
+        <Button className="auth-submit" disabled={submitDisabled} size="lg" type="submit">
           {submitting ? copy.submitting : copy.submit}
         </Button>
       </form>

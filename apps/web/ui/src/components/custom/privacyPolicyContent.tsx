@@ -8,10 +8,8 @@ export const policySections = [
       <>
         <p>Quiescent collects:</p>
         <ul>
-          <li><strong>Your name, email and profile photo</strong>, from Google when you continue with Google, or your email address when you sign in with an email link. We use them to create and identify your account.</li>
-          <li><strong>The text, title and link of articles you save</strong>, and PDFs you upload, so you can read them in Quiescent on any computer you sign in on. Highlights and notes you make are stored with them.</li>
-          <li><strong>Where you stopped reading</strong>, so each item opens where you left off.</li>
-          <li><strong>How you use Quiescent, to improve it</strong>: events such as "article saved" or "item opened", with IDs, counts, durations and the website's domain. These events never contain the text of what you read, highlight or write.</li>
+          <li><strong>Your email address and password</strong> to create your account and sign you in. We store a hash of your password. You can also add a display name and upload a profile photo.</li>
+          <li><strong>The title and link of articles you save</strong>, plus article text when it is provided.</li>
         </ul>
       </>
     ),
@@ -19,24 +17,17 @@ export const policySections = [
   {
     id: "extension",
     title: "What the extension reads",
-    content: <p>The extension only reads a page when you click the Q. It does not watch your browsing, read other tabs or keep a history of the sites you visit. When you click the Q on a page, it reads that page's article text, title and link to save it. Before you sign in and agree to this policy, the extension collects and sends nothing.</p>,
+    content: <p>When you open the Quiescent extension, it reads the title and URL of the active tab. If you're signed in, it sends the URL to check whether the page is already in your library. When you save the page, it sends its title and URL to add it to your library.</p>,
   },
   {
     id: "how-we-use-data",
     title: "How we use it",
-    content: (
-      <ul>
-        <li>To run your account and keep your library in sync across your computers.</li>
-        <li>To show your saved articles, reading progress, highlights and notes back to you.</li>
-        <li>To find and fix problems and to decide what to improve, using the usage events above.</li>
-        <li>To send sign-in links and messages about your account. We don't send marketing email.</li>
-      </ul>
-    ),
+    content: <p>We use this information to run your account, manage your profile, and keep track of the articles you save.</p>,
   },
   {
     id: "sharing",
     title: "Who we share it with",
-    content: <p><strong>We never sell your data</strong>, and we don't use it for advertising. We share it only with service providers that help us run Quiescent (hosting, sign-in and email delivery), under contracts that let them use it only for that, or when the law requires it.</p>,
+    content: <p><strong>We never sell your data</strong>, and we don't use it for advertising. We share it only with service providers that help us run Quiescent (such as hosting and profile photo storage), under contracts that let them use it only for that, or when the law requires it.</p>,
   },
   {
     id: "deletion",
@@ -51,7 +42,7 @@ export const policySections = [
   {
     id: "policy-changes",
     title: "Changes to this policy",
-    content: <p>If we change what we collect or how we use it, we'll update this page and its date, and ask you to agree again before the change applies to you.</p>,
+    content: <p>If we change what we collect or how we use it, we'll publish the updated policy with a new date.</p>,
   },
   {
     id: "contact",
