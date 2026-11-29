@@ -8,7 +8,7 @@ export const policySections = [
       <>
         <p>Quiescent collects:</p>
         <ul>
-          <li><strong>Your email address and password</strong> to create your account and sign you in. We store a hash of your password. You can also add a display name and upload a profile photo.</li>
+          <li><strong>Your email address and password</strong> to create your account and sign you in. We store a hash of your password. We also store your display name and profile photo if you provide them.</li>
           <li><strong>The title and link of articles you save</strong>, plus article text when it is provided.</li>
           {/* <li><strong>Where you stopped reading</strong>, so each item opens where you left off.</li>
           <li><strong>How you use Quiescent, to improve it</strong>: events such as "article saved" or "item opened", with IDs, counts, durations and the website's domain. These events never contain the text of what you read, highlight or write.</li> */}
