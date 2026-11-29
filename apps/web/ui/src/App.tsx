@@ -20,7 +20,6 @@ export default createRoutesFromElements(
     <Route path="/" element={<LandingPage />} />
     <Route path="/privacy" element={<PrivacyPage />} />
     <Route element={<GuestRoute />}>
-      <Route path="/signin" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
     </Route>

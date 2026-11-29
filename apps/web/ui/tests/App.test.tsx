@@ -67,6 +67,10 @@ describe("App routes", () => {
     renderApp("/");
     expect(screen.getByRole("status")).toHaveTextContent("Restoring your session");
     expect(await screen.findByRole("heading", { name: "Read deeply in a noisy world.", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    for (const link of screen.getAllByRole("link", { name: "Get started" })) {
+      expect(link).toHaveAttribute("href", "/login");
+    }
   });
 
   it("redirects signed-in visitors from home to Library", async () => {
