@@ -8,11 +8,16 @@ import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import LibraryPage from "@/pages/LibraryPage";
 import AccountPage from "@/pages/account/AccountPage";
+import LandingPage from "@/pages/landing/LandingPage";
+
+import "@/styles/landingPage.css";
 
 export default createRoutesFromElements(
   <>
     {/* Public routes */}
+    <Route path="/" element={<LandingPage />} />
     <Route element={<GuestRoute />}>
+      <Route path="/signin" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
     </Route>
@@ -25,7 +30,6 @@ export default createRoutesFromElements(
       </Route>
     </Route>
 
-    <Route path="/" element={<Navigate to="/library" replace />} />
     <Route path="*" element={<Navigate to="/library" replace />} />
   </>,
 );
