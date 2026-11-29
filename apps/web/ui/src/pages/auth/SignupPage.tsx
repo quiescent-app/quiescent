@@ -1,4 +1,4 @@
-import AuthCredentialsPage from "@/components/custom/AuthCredentialsPage";
+import AuthCredentialsPage from "./AuthCredentialsPage";
 
 export default function SignupPage() {
   return <AuthCredentialsPage mode="signup" />;

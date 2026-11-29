@@ -4,12 +4,12 @@ import ProtectedRoute from "@/auth/ProtectedRoute";
 import GuestRoute from "@/auth/GuestRoute";
 import AppLayout from "@/layout";
 
-import LoginPage from "@/pages/LoginPage";
-import SignupPage from "@/pages/SignupPage";
+import LoginPage from "@/pages/auth/LoginPage";
+import SignupPage from "@/pages/auth/SignupPage";
 import LibraryPage from "@/pages/LibraryPage";
 import AccountPage from "@/pages/account/AccountPage";
-import LandingPage from "@/pages/LandingPage";
-import PrivacyPage from "@/pages/PrivacyPage";
+import LandingPage from "@/pages/landing/LandingPage";
+import PrivacyPage from "@/pages/privacy/PrivacyPage";
 
 import "@/styles/landingPage.css";
 import "@/styles/publicPages.css";

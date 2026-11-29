@@ -1,10 +1,11 @@
 import { useLayoutEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 
-import { policyIntroduction, policySections } from "@/components/custom/privacyPolicyContent";
-import PublicBrand from "@/components/custom/PublicBrand";
-import PublicThemeToggle from "@/components/custom/PublicThemeToggle";
-import { usePublicTheme } from "@/hooks/use-public-theme";
+import PublicBrand from "@/components/public/PublicBrand";
+import PublicThemeToggle from "@/components/public/PublicThemeToggle";
+import { usePublicTheme } from "@/components/public/use-public-theme";
+
+import { policyIntroduction, policySections } from "./privacyPolicyContent";
 
 export default function PrivacyPage() {
   const { hash, key, search, state } = useLocation();

@@ -2,10 +2,9 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
-import { usePublicTheme } from "@/hooks/use-public-theme";
-
-import PublicBrand from "./PublicBrand";
-import PublicThemeToggle from "./PublicThemeToggle";
+import PublicBrand from "@/components/public/PublicBrand";
+import PublicThemeToggle from "@/components/public/PublicThemeToggle";
+import { usePublicTheme } from "@/components/public/use-public-theme";
 
 export function AuthPrivacyConsent({
   agreed,

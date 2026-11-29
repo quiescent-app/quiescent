@@ -3,10 +3,10 @@ import { File, Mail, Puzzle, X } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
-import PrivacyPolicyDialog from "@/components/custom/PrivacyPolicyDialog";
-import PublicLogo from "@/components/custom/PublicLogo";
-import PublicThemeToggle from "@/components/custom/PublicThemeToggle";
-import { usePublicTheme } from "@/hooks/use-public-theme";
+import PublicLogo from "@/components/public/PublicLogo";
+import PublicThemeToggle from "@/components/public/PublicThemeToggle";
+import { usePublicTheme } from "@/components/public/use-public-theme";
+import PrivacyPolicyDialog from "@/pages/privacy/PrivacyPolicyDialog";
 
 const sections = [
   { id: "save", label: "Save" },

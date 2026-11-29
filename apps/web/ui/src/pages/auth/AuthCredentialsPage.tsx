@@ -3,9 +3,10 @@ import { Link, useLocation } from "react-router-dom";
 
 import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
-import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+import AuthPageLayout, { AuthPrivacyConsent } from "./AuthPageLayout";
 
 const pageCopy = {
   login: {
