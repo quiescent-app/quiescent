@@ -26,7 +26,7 @@ const pageCopy = {
     submitting: "Creating account…",
     error: "Account creation failed. Try again.",
     alternatePrompt: "Already have an account?",
-    alternatePath: "/signin",
+    alternatePath: "/login",
     alternateAction: "Sign in",
   },
 };

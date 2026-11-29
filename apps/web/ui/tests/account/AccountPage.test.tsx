@@ -269,7 +269,7 @@ describe("Account profile saving", () => {
 
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/signin");
+    expect(router.state.location.pathname).toBe("/login");
     expect(confirm).not.toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo-preview");
 

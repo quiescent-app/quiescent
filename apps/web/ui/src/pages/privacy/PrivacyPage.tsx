@@ -48,7 +48,7 @@ export default function PrivacyPage() {
           </section>
         ))}
         <footer className="privacy-signin">
-          <Link className="landing-button" to={{ pathname: "/signin", search }} state={state}>Sign in</Link>
+          <Link className="landing-button" to={{ pathname: "/login", search }} state={state}>Sign in</Link>
         </footer>
       </main>
     </div>

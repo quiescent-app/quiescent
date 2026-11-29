@@ -59,8 +59,11 @@ describe("extension auth handoff", () => {
 
   it("preserves the extension ID when visiting the privacy policy", () => {
     renderAuth(`/signup?extensionId=${extensionId}`);
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `/login?extensionId=${extensionId}`);
     fireEvent.click(screen.getByRole("link", { name: "Privacy Policy" }));
-    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    const signIn = screen.getByRole("link", { name: "Sign in" });
+    expect(signIn).toHaveAttribute("href", `/login?extensionId=${extensionId}`);
+    fireEvent.click(signIn);
     expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href"))
       .toBe(`/signup?extensionId=${extensionId}`);
   });

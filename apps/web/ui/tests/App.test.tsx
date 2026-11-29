@@ -83,7 +83,7 @@ describe("App routes", () => {
   it("returns to the protected URL after signing in without a checkbox", async () => {
     const router = renderApp("/library?source=bookmark#library-title");
     await screen.findByRole("heading", { name: "Welcome to Quiescent", level: 1 });
-    expect(router.state.location.pathname).toBe("/signin");
+    expect(router.state.location.pathname).toBe("/login");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: session.user.email } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });

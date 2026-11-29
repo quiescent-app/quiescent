@@ -14,7 +14,7 @@ export default function ProtectedRoute() {
 
   if (status === "unauthenticated") {
     const state = { from: location };
-    return <Navigate to="/signin" replace state={state} />;
+    return <Navigate to="/login" replace state={state} />;
   }
 
   return <Outlet />;
