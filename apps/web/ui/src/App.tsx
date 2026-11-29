@@ -17,7 +17,6 @@ export default createRoutesFromElements(
     {/* Public routes */}
     <Route path="/" element={<LandingPage />} />
     <Route element={<GuestRoute />}>
-      <Route path="/signin" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
     </Route>

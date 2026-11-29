@@ -84,7 +84,7 @@ function LandingContent() {
   const { hash, key } = useLocation();
   const { theme, nextTheme, toggleTheme } = usePublicTheme();
   const startAction = (
-    <Link className="landing-button" to="/signin">Get started</Link>
+    <Link className="landing-button" to="/login">Get started</Link>
   );
   const chromeStoreUrl = import.meta.env.VITE_CHROME_WEB_STORE_URL?.trim()
     || "https://chromewebstore.google.com/search/Quiescent";
@@ -123,7 +123,7 @@ function LandingContent() {
           </nav>
           <div className="landing-header-actions">
             <PublicThemeToggle nextTheme={nextTheme} onToggle={toggleTheme} />
-            <Link to="/signin">Sign in</Link>
+            <Link to="/login">Sign in</Link>
             {installAction}
           </div>
         </div>
