@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 //import { Link, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "cn";
 //import { useEffect, useRef } from 'react';
-//import { useAuth } from "@/auth/useAuth";
-// import ExtensionConnection from "@/auth/ExtensionConnection";
+import { useAuth } from "@/auth/useAuth";
+import ExtensionConnection from "@/auth/ExtensionConnection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -13,19 +13,25 @@ import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
 import { ThemeToggle } from "@/components/custom/ThemeToggle";
 import { useAppearance } from "@/hooks/use-appearance";
 
+
 //type ReturnLocation = { pathname?: string; search?: string; hash?: string };
 
 export default function LoginPage() {
+  const {status} = useAuth();
   // const { login, status } = useAuth();
   // const navigate = useNavigate();
-  // const location = useLocation();
+  const location = useLocation();
   // const returnTo = (location.state as { from?: ReturnLocation } | null)?.from;
-  // const extensionId = new URLSearchParams(location.search).get("extensionId");
+  const extensionId = new URLSearchParams(location.search).get("extensionId");
   const [agreed, setAgreed] = useState(false);
   const [email, setEmail] = useState("");
   // const [password, setPassword] = useState("");
   // const [error, setError] = useState<string | null>(null);
   // const [submitting, setSubmitting] = useState(false);
+  const { dark, toggle } = useAppearance();
+  //  const [password, setPassword] = useState("");
+  //  const [error, setError] = useState<string | null>(null);
+  //  const [submitting, setSubmitting] = useState(false);
 
 {/* handleSumbit for sending email & password user typed */}
 {/* 
@@ -46,15 +52,10 @@ export default function LoginPage() {
   //   }
   // }
 */}
-{/* 
+
   if (status === "authenticated" && extensionId) {
     return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
   }
-*/}
-  const { dark, toggle } = useAppearance();
-//  const [password, setPassword] = useState("");
-//  const [error, setError] = useState<string | null>(null);
-//  const [submitting, setSubmitting] = useState(false);
 
   return (
     <div className={cn("q-theme signin-page", dark && "dark")}>
