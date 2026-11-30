@@ -9,8 +9,8 @@
 
 [functions]
   directory = "apps/web/api/netlify/functions"
-  node_bundler = "esbuild"
-  external_node_modules = ["express", "argon2", "sharp"]
+  node_bundler = "nft"
+  external_node_modules = ["argon2", "sharp"]
 
 [[redirects]]
   from = "/api/*"

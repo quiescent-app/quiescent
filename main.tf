@@ -14,7 +14,7 @@ provider "aws" {
 variable "staging_web_origins" {
   description = "Exact HTTPS origins allowed for staging browser access once its frontend exists."
   type        = list(string)
-  default     = []
+  default     = ["https://quiescent-staging.netlify.app"]
 
   validation {
     condition = alltrue([
@@ -66,9 +66,9 @@ resource "aws_s3_bucket" "photos" {
 }
 
 resource "aws_s3_bucket_public_access_block" "photos" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
-  bucket                  = each.value.id
+  bucket                  = aws_s3_bucket.photos[each.key].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -76,9 +76,9 @@ resource "aws_s3_bucket_public_access_block" "photos" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "photos" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
-  bucket = each.value.id
+  bucket = aws_s3_bucket.photos[each.key].id
 
   rule {
     object_ownership = "BucketOwnerEnforced"
@@ -86,9 +86,9 @@ resource "aws_s3_bucket_ownership_controls" "photos" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
-  bucket = each.value.id
+  bucket = aws_s3_bucket.photos[each.key].id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -99,11 +99,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
 
 resource "aws_s3_bucket_cors_configuration" "photos" {
   for_each = {
-    for environment, bucket in aws_s3_bucket.photos : environment => bucket
-    if length(local.web_origins[environment]) > 0
+    for environment, origins in local.web_origins : environment => origins
+    if length(origins) > 0
   }
 
-  bucket = each.value.id
+  bucket = aws_s3_bucket.photos[each.key].id
 
   cors_rule {
     allowed_headers = ["*"]
@@ -114,15 +114,15 @@ resource "aws_s3_bucket_cors_configuration" "photos" {
 }
 
 data "aws_iam_policy_document" "require_tls" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
   statement {
     sid     = "DenyInsecureTransport"
     effect  = "Deny"
     actions = ["s3:*"]
     resources = [
-      each.value.arn,
-      "${each.value.arn}/*",
+      aws_s3_bucket.photos[each.key].arn,
+      "${aws_s3_bucket.photos[each.key].arn}/*",
     ]
 
     principals {
@@ -139,35 +139,35 @@ data "aws_iam_policy_document" "require_tls" {
 }
 
 resource "aws_s3_bucket_policy" "require_tls" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
-  bucket = each.value.id
+  bucket = aws_s3_bucket.photos[each.key].id
   policy = data.aws_iam_policy_document.require_tls[each.key].json
 
   depends_on = [aws_s3_bucket_public_access_block.photos]
 }
 
 data "aws_iam_policy_document" "photo_service" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
   statement {
     sid       = "InspectBucket"
     actions   = ["s3:ListBucket"]
-    resources = [each.value.arn]
+    resources = [aws_s3_bucket.photos[each.key].arn]
   }
 
   statement {
     sid     = "ManagePhotoObjects"
     actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [
-      "${each.value.arn}/pending/*",
-      "${each.value.arn}/photos/*",
+      "${aws_s3_bucket.photos[each.key].arn}/pending/*",
+      "${aws_s3_bucket.photos[each.key].arn}/photos/*",
     ]
   }
 }
 
 resource "aws_iam_policy" "photo_service" {
-  for_each = aws_s3_bucket.photos
+  for_each = local.web_origins
 
   name        = "quiescent-photo-service-${each.key}"
   description = "Photo service access to the ${each.key} bucket only"
