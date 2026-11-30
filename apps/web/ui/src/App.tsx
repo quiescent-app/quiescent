@@ -4,11 +4,13 @@ import ProtectedRoute from "@/auth/ProtectedRoute";
 import GuestRoute from "@/auth/GuestRoute";
 import AppLayout from "@/layout";
 
+import PrivacyPage from "./pages/PrivacyPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import LibraryPage from "@/pages/LibraryPage";
 import AccountPage from "@/pages/account/AccountPage";
 import LandingPage from "@/pages/landing/LandingPage";
+
 
 import "@/styles/landingPage.css";
 
@@ -16,6 +18,7 @@ export default createRoutesFromElements(
   <>
     {/* Public routes */}
     <Route path="/" element={<LandingPage />} />
+    <Route path="/privacy" element={<PrivacyPage />} />
     <Route element={<GuestRoute />}>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
