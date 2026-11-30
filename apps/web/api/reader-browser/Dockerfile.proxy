@@ -1,0 +1,5 @@
+FROM node:24-bookworm-slim
+RUN mkdir /egress && chown 1000:1000 /egress
+COPY network.mjs proxy.mjs /
+USER 1000:1000
+CMD ["node", "/proxy.mjs"]

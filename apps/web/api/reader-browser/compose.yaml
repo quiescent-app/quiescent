@@ -1,0 +1,35 @@
+services:
+  proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - egress:/egress
+  worker:
+    build: .
+    init: true
+    network_mode: none
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      all_proxy: ""
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["seccomp=${READER_BROWSER_SECCOMP:?Set the absolute path to the Playwright seccomp profile}"]
+    shm_size: 256m
+    mem_limit: 2g
+    pids_limit: 256
+    tmpfs:
+      - /tmp:mode=1777,size=512m
+    volumes:
+      - egress:/egress:ro
+    depends_on: [proxy]
+volumes:
+  egress:
