@@ -2,7 +2,7 @@ name: PR Naming Validation
 
 on:
   pull_request:
-    branches: ["main", "dev"]
+    branches: ["main", "dev", "staging"]
     types: [opened, edited, synchronize, reopened]
 
 permissions:
