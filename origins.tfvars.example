@@ -1,3 +1,3 @@
-# Leave these empty until staging and production frontends exist.
-staging_web_origins    = []
+# Staging is deployed on Netlify; production is not configured yet.
+staging_web_origins    = ["https://quiescent-staging.netlify.app"]
 production_web_origins = []
