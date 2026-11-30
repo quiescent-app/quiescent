@@ -56,4 +56,12 @@ describe("refresh cookie helpers", () => {
       path: "/auth/extension-refresh",
     });
   });
+
+  it("uses the public API path for staging cookies and clears the same paths", () => {
+    const environment = { NODE_ENV: "production", API_BASE_PATH: "/api" };
+    expect(getRefreshCookieOptions(environment).path).toBe("/api/auth");
+    expect(getClearRefreshCookieOptions(environment).path).toBe("/api/auth");
+    expect(getExtensionRefreshCookieOptions(environment).path).toBe("/api/auth/extension-refresh");
+    expect(getClearExtensionRefreshCookieOptions(environment).path).toBe("/api/auth/extension-refresh");
+  });
 });
