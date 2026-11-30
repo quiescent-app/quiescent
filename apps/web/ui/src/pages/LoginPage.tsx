@@ -33,18 +33,15 @@ export default function LoginPage() {
   //  const [error, setError] = useState<string | null>(null);
   //  const [submitting, setSubmitting] = useState(false);
 
+
 {/* handleSumbit for sending email & password user typed */}
 {/* 
-  // async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  // async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
   //   event.preventDefault();
   //   setError(null);
   //   setSubmitting(true);
   //   try {
   //     await login({ email, password });
-  //     const destination = returnTo?.pathname
-  //       ? returnTo.pathname + (returnTo.search ?? "") + (returnTo.hash ?? "")
-  //       : "/library";
-  //     if (!extensionId) navigate(destination, { replace: true });
   //   } catch (submitError) {
   //     setError(submitError instanceof Error ? submitError.message : "Sign in failed. Try again.");
   //   } finally {

@@ -14,6 +14,7 @@ function renderLogin(path = "/login", status: AuthContextType["status"] = "unaut
     login: vi.fn().mockResolvedValue(undefined),
     signUp: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
+    updateProfile: vi.fn().mockResolvedValue(undefined),
   };
   return render(
     <AuthContext.Provider value={context}>
