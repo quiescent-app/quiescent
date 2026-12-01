@@ -41,13 +41,20 @@ describe("ReaderResourceModel", () => {
 
   it("should create resources with defaults and enforce URL uniqueness per user", async () => {
     const resource = await createResource();
-    expect(resource).toMatchObject({ ...input, userId: owner.userId, status: "not_started", lastAccessedAt: null, pdfObjectReference: null });
+    expect(resource).toMatchObject({ ...input, userId: owner.userId, status: "not_started", lastAccessedAt: null, pdfObjectReference: null, content: null });
     expect(resource.createdAt).toBeInstanceOf(Date);
     expect(resource.updatedAt).toBeInstanceOf(Date);
     expect(await resources.findById(owner, resource.id)).toEqual(resource);
     expect(await resources.findById(owner, crypto.randomUUID())).toBeNull();
     await expect(createResource()).rejects.toMatchObject({ cause: { code: "23505", constraint: "reader_user_url_unique" } });
     expect((await resources.create(other, input)).id).not.toBe(resource.id);
+  });
+
+  it("should read saved URL content from the resource", async () => {
+    const content = "First paragraph.\n\nSecond paragraph.";
+    const [resource] = await db.insert(readerResources).values({ ...input, userId: owner.userId, content }).returning();
+
+    expect(await resources.findById(owner, resource!.id)).toMatchObject({ content });
   });
 
   it.each(["not_started", "reading", "finished"] as const)("should list only the user's %s resources, ordered by last access and creation time", async (status) => {

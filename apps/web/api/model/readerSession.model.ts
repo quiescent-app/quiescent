@@ -55,9 +55,7 @@ export class ReaderSessionModel {
       ? and(active, exists(database.select({ id: readerResources.id }).from(readerResources).where(usable)))
       : and(resourceSessions, eq(readerSessions.id, id));
     const openedAt = reuseActive ? sql`clock_timestamp()` : sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
-    const savedProgress = reuseActive ? sql`(SELECT reading_progress FROM articles
-      WHERE user_id = ${owner.userId} AND url = ${readerResources.url})` : sql`NULL`;
-    const initialProgress = sql`COALESCE(previous.progress, ${savedProgress}, 0)`;
+    const initialProgress = sql`COALESCE(previous.progress, 0)`;
     const [, , , , inserted] = await database.batch([
       database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update"),
       database.update(readerSessions).set({ endedAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })

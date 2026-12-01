@@ -237,9 +237,10 @@ describe("ReaderSessionModel", () => {
     expect(await resources.findById(owner, resource.id)).toEqual(resourceBefore);
   });
 
-  it("resumes saved checkpoints, rejects stale writes, and isolates Library data", async () => {
+  it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
     const resource = await createResource();
     const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
+    await resources.create(other, input);
     await db.insert(articles).values([
       { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
         content: "private article content", readingProgress: 25 },
@@ -251,7 +252,7 @@ describe("ReaderSessionModel", () => {
     const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
     const resume = () => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(200);
     const first = (await resume()).body;
-    expect(first).toMatchObject({ progress: 25, revision: 0, scrollOffset: null });
+    expect(first).toMatchObject({ progress: 0, revision: 0, scrollOffset: null });
     expect((await resume()).body.id).toBe(first.id);
     const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
     const update = { ...position, revision: 0 };
@@ -274,8 +275,8 @@ describe("ReaderSessionModel", () => {
     const path = "/reader/library";
     await request(app).get(path).expect(401);
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
-    expect(library).toHaveLength(3);
-    expect(library[0]).toEqual({ id: resource.id, title: "Extension article", domain: input.sourceDomain, type: "article",
+    expect(library).toHaveLength(2);
+    expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
       state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
     await request(app).post(`/reader/resources/${resource.id}/resume`)
@@ -295,8 +296,13 @@ describe("ReaderSessionModel", () => {
     const url = "https://example.com/story?token=private";
     const content = "First paragraph. ".repeat(1500);
     const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await db.insert(articles).values({
+      userId: owner.userId, url, title: "Legacy article", domain: "example.com", content,
+    });
 
     await app.post(`${base}/resources/resolve`).send({ url }).expect(401);
+    await auth(app.post(`${base}/resources/resolve`)).send({ url }).expect(404);
+    await auth(app.post(`${base}/resources/resolve`)).send({ url: (await createResource()).url }).expect(409);
     await auth(app.post(`${base}/resources/resolve`)).send({ url, content }).expect(400);
     await auth(app.post(`${base}/resources/resolve`)).send({ url, userId: other.userId }).expect(400);
     const resolved = await auth(app.post(`${base}/resources/resolve`))
@@ -387,17 +393,14 @@ describe("ReaderSessionModel", () => {
     await get({ sort: "invalid" }).expect(400);
   });
 
-  it("filters before pagination, merges legacy copies and scopes results and sources to the owner", async () => {
-    await db.insert(articles).values([
+  it("filters saved resources before pagination and scopes results and sources to the owner", async () => {
+    await db.insert(readerResources).values([
       ...Array.from({ length: 6 }, (_, index) => ({
-        userId: owner.userId, url: `https://other.example/${index}`, domain: "other.example",
+        ...input, userId: owner.userId, url: `https://other.example/${index}`, sourceDomain: "other.example",
         title: `Unfiltered ${index}`, createdAt: new Date("2026-11-01"), lastAccessedAt: new Date("2026-11-01"),
       })),
-      { userId: owner.userId, url: input.url, domain: input.sourceDomain, title: "Saved legacy copy",
-        createdAt: new Date("2026-09-01"), lastAccessedAt: new Date("2026-09-01") },
-      { userId: owner.userId, url: "https://example.com/finished", domain: "example.com", title: "Finished legacy save",
-        readingProgress: 100 },
-      { userId: other.userId, url: "https://private.example/story", domain: "private.example", title: "Private" },
+      { ...input, userId: owner.userId, url: "https://example.com/finished", title: "Finished resource", status: "finished" },
+      { ...input, userId: other.userId, url: "https://private.example/story", sourceDomain: "private.example", title: "Private" },
     ]);
     const resource = await createResource();
     const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
@@ -408,10 +411,10 @@ describe("ReaderSessionModel", () => {
     const filtered = await get({ type: "article", source: "example.com" }).expect(200);
     expect(filtered.body.sources).toEqual(["Uploaded PDF", "example.com", "other.example"]);
     expect(filtered.body.pages.not_started).toEqual({
-      items: [expect.objectContaining({ id: resource.id, title: "Saved legacy copy" })], total: 1, nextCursor: null,
+      items: [expect.objectContaining({ id: resource.id, title: input.title })], total: 1, nextCursor: null,
     });
     expect(filtered.body.pages.finished).toMatchObject({
-      items: [expect.objectContaining({ title: "Finished legacy save" })], total: 1, nextCursor: null,
+      items: [expect.objectContaining({ title: "Finished resource" })], total: 1, nextCursor: null,
     });
     expect(filtered.body.pages.reading).toEqual({ items: [], total: 0, nextCursor: null });
     const documents = await get({ type: "pdf" }).expect(200);
