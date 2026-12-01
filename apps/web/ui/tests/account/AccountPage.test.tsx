@@ -272,17 +272,15 @@ describe("Account profile saving", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo-preview");
 
-    // Disabled with the login redesign: the email/password form was replaced by Google and
-    // email-link sign-in, which aren't wired up yet. Restore "returns to a fresh editor after
-    // sign-in" (signing in through the new flow) once "Send sign-in link" signs the user in.
-    // rejectSession = false;
-    // fireEvent.change(screen.getByLabelText("Email address"), { target: { value: originalUser.email } });
-    // fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
-    // fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    //
-    // expect(await screen.findByRole("heading", { name: "Account", level: 1 })).toBeInTheDocument();
-    // expect(screen.queryByAltText("Selected profile picture preview")).not.toBeInTheDocument();
-    // expect(screen.queryByRole("button", { name: "Save profile" })).not.toBeInTheDocument();
+    rejectSession = false;
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: originalUser.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Account", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByAltText("Selected profile picture preview")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save profile" })).not.toBeInTheDocument();
   });
 
   it("opens the editor with a photo preview when a file is dropped on the read view", () => {

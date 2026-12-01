@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,7 @@ function renderLogin(path = "/login", status: AuthContextType["status"] = "unaut
     logout: vi.fn().mockResolvedValue(undefined),
     updateProfile: vi.fn().mockResolvedValue(undefined),
   };
-  return render(
+  const view = render(
     <AuthContext.Provider value={context}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -25,13 +25,7 @@ function renderLogin(path = "/login", status: AuthContextType["status"] = "unaut
       </MemoryRouter>
     </AuthContext.Provider>,
   );
-}
-
-function signInButtons() {
-  return [
-    screen.getByRole("button", { name: "Continue with Google" }),
-    screen.getByRole("button", { name: "Send sign-in link" }),
-  ] as HTMLButtonElement[];
+  return { ...view, login: context.login };
 }
 
 afterEach(() => {
@@ -42,13 +36,27 @@ afterEach(() => {
 describe("LoginPage", () => {
   it("keeps sign-in disabled until the Privacy Policy is accepted", () => {
     renderLogin();
-    expect(signInButtons().map((button) => button.disabled)).toEqual([true, true]);
+    const signIn = screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" });
+    expect(signIn.disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(signInButtons().map((button) => button.disabled)).toEqual([false, false]);
+    expect(signIn.disabled).toBe(false);
 
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(signInButtons().map((button) => button.disabled)).toEqual([true, true]);
+    expect(signIn.disabled).toBe(true);
+  });
+
+  it("uses email and password and shows an existing sign-in error", async () => {
+    const { login } = renderLogin();
+    vi.mocked(login).mockRejectedValueOnce(new Error("Invalid email or password"));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "reader@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "reader-password" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(login).toHaveBeenCalledWith({ email: "reader@example.com", password: "reader-password" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password");
+    expect(screen.queryByRole("button", { name: /google|send sign-in link/i })).toBeNull();
   });
 
   it("links to the Privacy Policy", () => {

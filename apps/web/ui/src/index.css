@@ -703,6 +703,8 @@ body {
 }
 
 .signin-action {
+  background: var(--q-ink);
+  color: var(--q-on-ink);
   width: 100%;
   height: auto;
   min-height: 3rem;
@@ -714,25 +716,8 @@ body {
   line-height: 1.25rem;
 }
 
-.signin-google {
-  background: var(--q-ink);
-  color: var(--q-on-ink);
-}
-
-.signin-google:hover {
+.signin-action:hover {
   background: var(--q-ink-dark);
-}
-
-.signin-send {
-  border-color: var(--q-rule);
-  background: var(--q-surface);
-  color: var(--q-ink);
-}
-
-.signin-send:hover {
-  border-color: var(--q-muted);
-  background: var(--q-surface);
-  color: var(--q-ink);
 }
 
 /* Keep pointer events on so the not-allowed cursor shows until the policy is accepted */
@@ -743,43 +728,6 @@ body {
   color: var(--q-text);
   cursor: not-allowed;
   opacity: 1;
-}
-
-.signin-google,
-.signin-google:disabled {
-  border-color: transparent;
-}
-
-.signin-google-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 1.55rem;
-  height: 1.55rem;
-  overflow: hidden;
-  border-radius: 50%;
-  background: #fff;
-}
-
-/* Google.png has wide empty margins, so draw it at 2x and let the circle clip it */
-.signin-google-icon img {
-  width: 3.1rem;
-  max-width: none;
-  height: 3.1rem;
-  margin: -0.775rem;
-}
-
-.signin-divider {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin: 1.15rem 0;
-  color: var(--q-text);
-  font-size: 0.875rem;
-}
-
-.signin-divider [data-slot="separator"] {
-  background: var(--q-rule);
 }
 
 .signin-form {

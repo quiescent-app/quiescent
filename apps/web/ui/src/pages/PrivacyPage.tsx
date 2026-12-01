@@ -35,10 +35,9 @@ export default function PrivacyPage() {
             <h2>What we collect</h2>
             <p>Quiescent collects:</p>
             <ul>
-                <li><strong>Your name, email and profile photo</strong>,
-                    from Google when you continue with Google,
-                    or your email address when you sign in with an email link.
-                    We use them to create and identify your account.
+                <li><strong>Your email address and password</strong>, which you enter when you create an account.
+                    We store a password hash to verify your sign-in.
+                    You can also add a display name and profile photo.
                 </li>
                 <li><strong>The text, title and link of articles you save</strong>,
                     and PDFs you upload, so you can read them in Quiescent on any computer you sign in on.
@@ -70,7 +69,7 @@ export default function PrivacyPage() {
                 <li>To run your account and keep your library in sync across your computers.</li>
                 <li>To show your saved articles, reading progress, highlights and notes back to you.</li>
                 <li>To find and fix problems and to decide what to improve, using the usage events above.</li>
-                <li>To send sign-in links and messages about your account. We don't send marketing email.</li>
+                <li>To send messages about your account. We don't send marketing email.</li>
             </ul>
             </section>
 
