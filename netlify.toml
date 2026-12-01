@@ -11,6 +11,7 @@
   directory = "apps/web/api/netlify/functions"
   node_bundler = "nft"
   external_node_modules = ["argon2", "sharp"]
+  included_files = ["package.json"]
 
 [[redirects]]
   from = "/api/*"
