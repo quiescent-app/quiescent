@@ -4,6 +4,7 @@ import { AppError, HttpStatus } from "../errors/appError.js";
 import type { ReaderSession } from "../schema/readerSession.schema.js";
 import { libraryService } from "../service/library.service.js";
 import { readerSessionService } from "../service/readerSession.service.js";
+import { parseLibraryPageQuery } from "../utils/libraryPagination.js";
 
 function checkpoint(session: ReaderSession) {
   const { id, resourceId, progress, progressRevision, pageNumber, scrollOffset, status, endedAt } = session;
@@ -12,6 +13,10 @@ function checkpoint(session: ReaderSession) {
 
 const listLibrary: RequestHandler = async (_req, res) => {
   res.json(await libraryService.listItems(res.locals.userId));
+};
+
+const pageLibrary: RequestHandler = async (req, res) => {
+  res.json(await libraryService.pageItems(res.locals.userId, parseLibraryPageQuery(req.query)));
 };
 
 const resume: RequestHandler<{ id: string }> = async (req, res) => {
@@ -34,4 +39,4 @@ const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
   res.json(checkpoint(session));
 };
 
-export const readerProgressController = { listLibrary, resume, saveProgress };
+export const readerProgressController = { listLibrary, pageLibrary, resume, saveProgress };
