@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 
 import { apiRequest } from "../src/api/apiClient";
 import LibraryPage from "../src/pages/LibraryPage";
@@ -23,9 +24,10 @@ it("shows the reading state, saved progress, and last opened time", async () => 
     ...article, id: "pdf", title: "Waiting for upload", type: "pdf", domain: "Uploaded PDF",
     state: "not_started", readingProgress: 0, lastOpenedAt: null,
   }]);
-  render(<LibraryPage />);
+  render(<MemoryRouter><LibraryPage /></MemoryRouter>);
   expect(screen.getByRole("status")).toHaveTextContent("Loading your library");
   expect(await screen.findByRole("heading", { name: article.title })).toBeVisible();
+  expect(screen.getByRole("link", { name: article.title })).toHaveAttribute("href", "/library/read/article");
   expect(screen.getByRole("progressbar", { name: `Reading progress for ${article.title}` })).toHaveAttribute("aria-valuenow", "45");
   expect(screen.getByText("Reading", { exact: true })).toBeVisible();
   expect(screen.getByText("Last opened").querySelector("time")).toHaveAttribute("datetime", article.lastOpenedAt);
@@ -35,7 +37,7 @@ it("shows the reading state, saved progress, and last opened time", async () => 
 
 it("lets the user retry and shows the empty state when there are no saved items", async () => {
   vi.mocked(apiRequest).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce([]);
-  render(<LibraryPage />);
+  render(<MemoryRouter><LibraryPage /></MemoryRouter>);
   expect(await screen.findByRole("alert")).toHaveTextContent("Your library couldn’t be loaded");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("heading", { name: "Your library is empty" })).toBeVisible();

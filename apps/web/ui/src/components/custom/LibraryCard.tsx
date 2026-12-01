@@ -1,4 +1,5 @@
 import { FileText, MoreHorizontal, Newspaper } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,11 @@ export function LibraryCard({ item }: LibraryCardProps) {
           <Icon className="size-4" strokeWidth={1.5} aria-hidden="true" />
         </span>
         <h2 className="min-w-0 flex-1 font-serif text-xl leading-7 font-normal wrap-anywhere">
-          {item.title}
+          {isPdf ? item.title : (
+            <Link to={`/library/read/${item.id}`} className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+              {item.title}
+            </Link>
+          )}
         </h2>
         <Button
           type="button"
