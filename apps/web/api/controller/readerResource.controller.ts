@@ -3,7 +3,6 @@ import type { RequestHandler } from "express";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
 import { readerResourceService } from "../service/readerResource.service.js";
-import { requireReaderBody } from "../utils/reader.utils.js";
 
 function metadata(resource: ReaderResource) {
   const { id, url, sourceType, title, sourceDomain, status, createdAt, lastAccessedAt, updatedAt } = resource;
@@ -12,8 +11,15 @@ function metadata(resource: ReaderResource) {
 }
 
 const save: RequestHandler = async (req, res) => {
-  const { url, title, content } = requireReaderBody(req.body, ["url", "title", "content"]);
-  if (typeof url !== "string") throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
+  const body: unknown = req.body;
+  if (typeof body !== "object" || body === null || Array.isArray(body) ||
+      Object.keys(body).some((key) => !["url", "title", "content"].includes(key))) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Request body contains invalid fields");
+  }
+  const { url, title, content } = body as Record<string, unknown>;
+  if (typeof url !== "string") {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
+  }
   if (typeof title !== "string" || !title.trim() || title.includes("\0") ||
       typeof content !== "string" || !content.trim() || content.includes("\0")) {
     throw new AppError(HttpStatus.BAD_REQUEST, "Article title and text are required");
@@ -29,8 +35,11 @@ const get: RequestHandler<{ id: string }> = async (req, res) => {
 };
 
 const getByUrl: RequestHandler = async (req, res) => {
-  if (typeof req.query.url !== "string") throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
-  const resource = await readerResourceService.findByUrl(res.locals.userId, req.query.url);
+  const { url } = req.query;
+  if (typeof url !== "string") {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
+  }
+  const resource = await readerResourceService.findByUrl(res.locals.userId, url);
   res.json(metadata(resource));
 };
 
