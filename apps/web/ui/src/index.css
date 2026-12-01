@@ -285,7 +285,7 @@ body {
   }
 }
 
-/* Shared light/dark palette. Add .q-theme (plus .dark from useAppearance) to a page's root element.
+/* Shared light/dark palette. Add .q-theme (plus .dark from usePublicTheme) to a page's root element.
    It's scoped to opted-in pages because the rest of the app has no dark colors yet. */
 .q-theme {
   --q-ground: #eef3f2;
@@ -293,6 +293,7 @@ body {
   --q-text: #30405a;
   --q-ink: #1a2c4a;
   --q-harbor: #2f5f94;
+  --q-celadon: #cfe6de;
   --q-hl: #f5e7b0;
   --q-later: #5e4f94;
   --q-later-bg: #eeeaf7;
@@ -313,6 +314,7 @@ body {
   --q-text: #bac1cd;
   --q-ink: #a9bce0;
   --q-harbor: #8fb3e0;
+  --q-celadon: #1f3d37;
   --q-hl: #4a4019;
   --q-later: #c0adeb;
   --q-later-bg: #352b47;
@@ -714,12 +716,14 @@ body {
   line-height: 1.25rem;
 }
 
-.signin-google {
+.signin-google,
+.signin-submit {
   background: var(--q-ink);
   color: var(--q-on-ink);
 }
 
-.signin-google:hover {
+.signin-google:hover,
+.signin-submit:hover {
   background: var(--q-ink-dark);
 }
 
@@ -746,7 +750,9 @@ body {
 }
 
 .signin-google,
-.signin-google:disabled {
+.signin-google:disabled,
+.signin-submit,
+.signin-submit:disabled {
   border-color: transparent;
 }
 
@@ -787,9 +793,24 @@ body {
   gap: 0.45rem;
 }
 
+/* Font size set here too, so the Password label (inside .auth-field) matches Email address */
 .signin-form label {
   color: var(--q-ink);
+  font-size: 1rem;
   font-weight: 600;
+}
+
+/* "New to Quiescent? Create an account" reuses .auth-switch; give it this page's palette */
+.signin-card .auth-switch {
+  color: var(--q-text);
+}
+
+.signin-card .auth-switch a {
+  color: var(--q-harbor);
+}
+
+.signin-card .auth-switch a:hover {
+  color: var(--q-ink);
 }
 
 .signin-form input {
@@ -815,6 +836,11 @@ body {
   margin-top: 0.25rem;
 }
 
+.signin-form .auth-hint {
+  color: var(--q-text);
+  font-size: 0.875rem;
+}
+
 @media (max-width: 740px) {
   .signin-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -833,7 +859,7 @@ body {
 .signin-collects {
   padding: 16px 18px;
   border-radius: 10px;
-  background: color-mix(in oklab, var(--library-accent) 55%, var(--card));
+  background: color-mix(in oklab, var(--q-celadon) 55%, var(--q-surface));
   line-height: 1.55;
 }
 
@@ -842,21 +868,22 @@ body {
 }
 
 .signin-details {
+  margin-bottom: 0.75rem;
   border-radius: 10px;
-  background: color-mix(in oklab, var(--library-accent) 55%, var(--card));
+  background: color-mix(in oklab, var(--q-celadon) 55%, var(--q-surface));
 }
 
 .signin-details > summary {
   padding: 16px 18px;
   border-radius: 10px;
-  color: var(--library-foreground);
+  color: var(--q-ink);
   cursor: pointer;
   font-size: 17px;
   font-weight: 600;
 }
 
 .signin-details > summary:focus-visible {
-  outline: 2px solid var(--library-foreground);
+  outline: 2px solid var(--q-ink);
   outline-offset: 2px;
 }
 
@@ -867,16 +894,16 @@ body {
 
 .signin-collects p:last-child {
   margin-top: 10px;
-  color: var(--library-muted-foreground);
+  color: var(--q-text);
 }
 
 .signin-collects ul {
   margin: 6px 0 0;
   padding-left: 22px;
-  color: var(--library-muted-foreground);
+  color: var(--q-text);
   list-style: disc;
 }
 
 .signin-collects li::marker {
-  color: var(--library-foreground);
+  color: var(--q-ink);
 }
