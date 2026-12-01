@@ -1,5 +1,7 @@
 import { acceptSession, checkArticle, getAuthStatus, saveArticle, SessionExpiredError } from "./auth";
 
+import type { SaveArticleInput } from "../types/article";
+
 chrome.runtime.onInstalled.addListener(() => console.log("Quiescent installed"));
 
 chrome.runtime.onMessageExternal.addListener((message: { type?: string; tokens?: unknown }, sender, sendResponse) => {
@@ -13,7 +15,7 @@ chrome.runtime.onMessageExternal.addListener((message: { type?: string; tokens?:
   }
 });
 
-chrome.runtime.onMessage.addListener((message: { type?: string; article?: { title: string; url: string }; url?: string }, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message: { type?: string; article?: SaveArticleInput; url?: string }, sender, sendResponse) => {
   if (sender.url !== chrome.runtime.getURL("popup.html")) return;
   const operation = message?.type === "AUTH_STATUS" ? getAuthStatus()
     : message?.type === "SAVE_ARTICLE" && message.article ? saveArticle(message.article)
