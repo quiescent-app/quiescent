@@ -271,7 +271,7 @@ describe("ReaderSessionModel", () => {
     expect(reopened.id).not.toBe(recovered.id);
     await save(recovered.id, { ...update, progress: 10 }).expect(400);
 
-    const path = "/reader/library";
+    const path = "/library";
     await request(app).get(path).expect(401);
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
     expect(library).toHaveLength(2);
@@ -298,7 +298,7 @@ describe("ReaderSessionModel", () => {
     ));
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
-    const path = "/reader/library/pages";
+    const path = "/library/pages";
     const get = (query: Record<string, string> = {}) =>
       app.get(path).query(query).set("Authorization", `Bearer ${token}`);
     await app.get(path).expect(401);
@@ -345,7 +345,7 @@ describe("ReaderSessionModel", () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const get = (query: Record<string, string>) =>
-      app.get("/reader/library/pages").query(query).set("Authorization", `Bearer ${token}`);
+      app.get("/library/pages").query(query).set("Authorization", `Bearer ${token}`);
     const filtered = await get({ type: "article", source: "example.com" }).expect(200);
     expect(filtered.body.sources).toEqual(["Uploaded PDF", "example.com", "other.example"]);
     expect(filtered.body.pages.not_started).toEqual({

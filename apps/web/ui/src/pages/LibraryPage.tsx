@@ -14,7 +14,7 @@ export default function LibraryPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<LibraryItem[]>("reader/library", { signal: controller.signal })
+    apiRequest<LibraryItem[]>("library", { signal: controller.signal })
       .then((items) => {
         if (!controller.signal.aborted) setResult({ items });
       })

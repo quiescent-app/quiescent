@@ -18,7 +18,5 @@ readerRouter.param("id", (_req, _res, next, id: string) => {
   next();
 });
 
-readerRouter.get("/library", readerProgressController.listLibrary);
-readerRouter.get("/library/pages", readerProgressController.pageLibrary);
 readerRouter.post("/resources/:id/resume", readerProgressController.resume);
 readerRouter.patch("/sessions/:id/progress", readerProgressController.saveProgress);
