@@ -2,12 +2,16 @@ import type { PGlite } from "@electric-sql/pglite";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
 import { and, eq, isNull } from "drizzle-orm";
 import { drizzle as neonDrizzle } from "drizzle-orm/neon-http";
+import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../app.js";
+import { articles } from "../../schema/article.schema.js";
 import { ReaderResourceModel, type ReaderOwner } from "../../model/readerResource.model.js";
 import { ReaderSessionModel } from "../../model/readerSession.model.js";
 import { readerResources } from "../../schema/readerResource.schema.js";
 import { readerSessions } from "../../schema/readerSession.schema.js";
 import { users } from "../../schema/user.schema.js";
+import { createAccessToken } from "../../utils/token.utils.js";
 import { createTestDatabase } from "../database/database.js";
 
 const state = vi.hoisted(() => ({ current: undefined as Record<PropertyKey, unknown> | undefined }));
@@ -80,7 +84,7 @@ describe("ReaderSessionModel", () => {
     const before = await resources.findById(owner, resource.id);
     expect(await sessions.setStatus(owner, visit.id, "failed", "unavailable"))
       .toMatchObject({ status: "failed", failureCode: "unavailable" });
-    const progress = await sessions.updateProgress(owner, visit.id, position);
+    const progress = await sessions.updateProgress(owner, visit.id, position, 0);
     expect(progress).toMatchObject({ ...position, status: "failed", failureCode: "unavailable" });
     expect(progress!.updatedAt.getTime()).toBeGreaterThanOrEqual(visit.updatedAt.getTime());
     const changed = await sessions.setStatus(owner, visit.id, "active");
@@ -88,7 +92,7 @@ describe("ReaderSessionModel", () => {
     expect(changed!.updatedAt.getTime()).toBeGreaterThanOrEqual(progress!.updatedAt.getTime());
     expect(await sessions.findById(owner, visit.id)).toEqual(changed);
     expect(await resources.findById(owner, resource.id)).toEqual(before);
-    expect(await sessions.updateProgress(owner, crypto.randomUUID(), position)).toBeNull();
+    expect(await sessions.updateProgress(owner, crypto.randomUUID(), position, 0)).toBeNull();
     expect(await sessions.setStatus(owner, crypto.randomUUID(), "active")).toBeNull();
   });
 
@@ -99,7 +103,7 @@ describe("ReaderSessionModel", () => {
     expect(await sessions.findById(other, visit.id)).toBeNull();
     expect(await sessions.findLatestSession(other, resource.id)).toBeNull();
     expect(await sessions.recent(other)).toEqual([]);
-    expect(await sessions.updateProgress(other, visit.id, position)).toBeNull();
+    expect(await sessions.updateProgress(other, visit.id, position, 0)).toBeNull();
     expect(await sessions.setStatus(other, visit.id, "failed", "unavailable")).toBeNull();
     expect(await sessions.end(other, visit.id)).toBeNull();
     expect(await sessions.findById(owner, visit.id)).toEqual(visit);
@@ -131,13 +135,13 @@ describe("ReaderSessionModel", () => {
     expect(second).toMatchObject({ ...position, ...reading, initialProgress: reading.progress, endedAt: null });
     const history = await sessions.findById(owner, first.id);
     expect(history).toMatchObject({ ...position, ...reading, initialProgress: 0, createdAt: first.createdAt, endedAt: expect.any(Date) });
-    expect(await sessions.updateProgress(owner, first.id, position)).toBeNull();
+    expect(await sessions.updateProgress(owner, first.id, position, 0)).toBeNull();
     expect(await sessions.setStatus(owner, first.id, "failed", "unavailable")).toBeNull();
     expect(await sessions.findById(owner, first.id)).toEqual(history);
     expect(await sessions.findLatestSession(owner, resource.id)).toEqual(second);
     expect((await resources.findById(owner, resource.id))?.status).toBe("finished");
     if (reading.status === "active")
-      expect(await sessions.updateProgress(owner, second.id, { ...position, progress: 20 })).toMatchObject({ initialProgress: 45, progress: 20 });
+      expect(await sessions.updateProgress(owner, second.id, { ...position, progress: 20 }, 0)).toMatchObject({ initialProgress: 45, progress: 20 });
   });
 
   it("should find the latest session when start times match and list history newest first", async () => {
@@ -155,7 +159,7 @@ describe("ReaderSessionModel", () => {
   it("should end a session only once without changing its progress or the resource's access time", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
-    await sessions.updateProgress(owner, visit.id, position);
+    await sessions.updateProgress(owner, visit.id, position, 0);
     const resourceBefore = await resources.findById(owner, resource.id);
     const ended = await sessions.end(owner, visit.id);
     expect(ended).toMatchObject({ ...position, status: "active", endedAt: expect.any(Date) });
@@ -175,7 +179,7 @@ describe("ReaderSessionModel", () => {
     expect(await sessions.findById(owner, visit!.id)).toEqual(visit);
     expect((await sessions.recent(owner)).map((row) => row.id)).toContain(visit!.id);
     const readingPosition = { ...position, pageNumber: 2, scrollOffset: null };
-    expect(await sessions.updateProgress(owner, visit!.id, readingPosition)).toMatchObject(readingPosition);
+    expect(await sessions.updateProgress(owner, visit!.id, readingPosition, 0)).toMatchObject(readingPosition);
     expect(await sessions.setStatus(owner, visit!.id, "failed", "unavailable"))
       .toMatchObject({ ...readingPosition, status: "failed", failureCode: "unavailable" });
     expect(await resources.findById(owner, resource.id)).toEqual(resource);
@@ -201,7 +205,7 @@ describe("ReaderSessionModel", () => {
       ["status='paused'", "reader_session_status_check"],
       ["ended_at='2000-01-01T00:00:00Z'", "reader_session_end_check"],
       ["status='completed'", "reader_session_progress_check"],
-      ["scroll_offset=1,page_number=1", "reader_session_position_check"],
+      ["scroll_offset=-1", "reader_session_position_check"],
       ["page_number=0", "reader_session_position_check"],
       ["status='failed',failure_code='raw-error'", "reader_session_failure_check"],
     ];
@@ -213,7 +217,7 @@ describe("ReaderSessionModel", () => {
   it("should propagate database constraint errors when updating a session", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
-    await expect(sessions.updateProgress(owner, visit.id, { ...position, progress: 101 }))
+    await expect(sessions.updateProgress(owner, visit.id, { ...position, progress: 101 }, 0))
       .rejects.toMatchObject({ cause: { code: "23514", constraint: "reader_session_progress_check" } });
     await expect(sessions.setStatus(owner, visit.id, "failed"))
       .rejects.toMatchObject({ cause: { code: "23514", constraint: "reader_session_failure_check" } });
@@ -223,7 +227,7 @@ describe("ReaderSessionModel", () => {
   it("should undo all session-opening changes when the transaction fails", async () => {
     const resource = await createResource();
     const first = await open(resource.id);
-    await sessions.updateProgress(owner, first.id, position);
+    await sessions.updateProgress(owner, first.id, position, 0);
     const historyBefore = await db.select().from(readerSessions);
     const resourceBefore = await resources.findById(owner, resource.id);
     failAtStatement = 3;
@@ -232,19 +236,69 @@ describe("ReaderSessionModel", () => {
     expect(await resources.findById(owner, resource.id)).toEqual(resourceBefore);
   });
 
+  it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
+    const resource = await createResource();
+    const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
+    await resources.create(other, input);
+    await db.insert(articles).values([
+      { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
+        content: "private article content", readingProgress: 25 },
+      { userId: owner.userId, url: "https://example.com/legacy", title: "Legacy article", domain: input.sourceDomain },
+      { userId: other.userId, url: input.url, title: "Another user's article", domain: input.sourceDomain },
+    ]);
+    const app = createApp();
+    const token = await createAccessToken(owner.userId);
+    const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
+    const resume = () => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(200);
+    const first = (await resume()).body;
+    expect(first).toMatchObject({ progress: 0, revision: 0, scrollOffset: null });
+    expect((await resume()).body.id).toBe(first.id);
+    const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
+    const update = { ...position, revision: 0 };
+    const attempts = await Promise.all([save(first.id, update).expect(200), save(first.id, update).expect(200)]);
+    for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, revision: 1 });
+    await save(first.id, { ...update, progress: 10 }).expect(409);
+    expect((await resume()).body).toMatchObject({ ...position, id: first.id, revision: 1 });
+
+    await sessions.setStatus(owner, first.id, "failed", "expired");
+    await save(first.id, { ...update, revision: 1 }).expect(409);
+    const recovered = (await resume()).body;
+    expect(recovered).toMatchObject({ ...position, revision: 0, status: "active" });
+    expect(recovered.id).not.toBe(first.id);
+    await sessions.end(owner, recovered.id);
+    const reopened = (await resume()).body;
+    expect(reopened).toMatchObject(position);
+    expect(reopened.id).not.toBe(recovered.id);
+    await save(recovered.id, { ...update, progress: 10 }).expect(400);
+
+    const path = "/library";
+    await request(app).get(path).expect(401);
+    const library = (await authenticate(request(app).get(path)).expect(200)).body;
+    expect(library).toHaveLength(2);
+    expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
+      state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
+    expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
+    await request(app).post(`/reader/resources/${resource.id}/resume`)
+      .set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
+    await authenticate(request(app).post(`/reader/resources/${pdf.id}/resume`)).expect(409, { error: { message: "PDF upload is not ready" } });
+    await resources.delete(owner, resource.id);
+    await save(reopened.id, update).expect(404);
+    await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
+  });
+
   // PGlite serializes transactions: these are integration checks, not proof of
   // production PostgreSQL concurrency safety across independent connections.
   it.each([false, true])("should preserve progress and allow only one ongoing session when requests overlap (progress first: %s)", async (progressFirst) => {
     const resource = await createResource();
     const first = await open(resource.id);
-    await sessions.updateProgress(owner, first.id, position);
+    await sessions.updateProgress(owner, first.id, position, 0);
     const opened = await Promise.all([open(resource.id), open(resource.id)]);
     expect(new Set(opened.map((row) => row.id)).size).toBe(2);
     expect(opened.every((row) => row.initialProgress === 45 && row.progress === 45)).toBe(true);
     const previous = (await sessions.findLatestSession(owner, resource.id))!;
     await Promise.all(progressFirst
-      ? [sessions.updateProgress(owner, previous.id, { ...position, progress: 60 }), open(resource.id)]
-      : [open(resource.id), sessions.updateProgress(owner, previous.id, { ...position, progress: 60 })]);
+      ? [sessions.updateProgress(owner, previous.id, { ...position, progress: 60 }, 0), open(resource.id)]
+      : [open(resource.id), sessions.updateProgress(owner, previous.id, { ...position, progress: 60 }, 0)]);
     const ended = await sessions.findById(owner, previous.id);
     const latest = await sessions.findLatestSession(owner, resource.id);
     expect(ended?.endedAt).toBeInstanceOf(Date);
