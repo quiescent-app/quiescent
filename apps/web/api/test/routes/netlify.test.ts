@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import { handler } from "../../netlify/functions/api.js";
 
 describe("Netlify function routing", () => {
-  it("routes the rewritten function path to Express", async () => {
+  it.each([
+    "/.netlify/functions/api/auth/login",
+    "/api/auth/login",
+    "/auth/login",
+  ])("routes %s to Express", async (path) => {
     const response = await handler({
-      path: "/.netlify/functions/api/auth/login",
+      path,
       httpMethod: "POST",
       headers: { "content-type": "application/json", origin: "http://localhost:5173" },
       body: "{}",
