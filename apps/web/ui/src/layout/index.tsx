@@ -1,7 +1,11 @@
-import { useCallback, useRef } from "react";
-import { Outlet } from "react-router-dom";
+import { useCallback, useRef, type CSSProperties } from "react";
+import { Link, Outlet } from "react-router-dom";
+import { cn } from "cn";
 
 import { useAuth } from "@/auth/useAuth";
+import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
+import { ThemeToggle } from "@/components/custom/ThemeToggle";
+import { usePublicTheme } from "@/components/public/use-public-theme";
 import { AppSidebar } from "./sidebar/AppSidebar";
 import {
   SidebarInset,
@@ -14,6 +18,8 @@ export type RegisterLogoutGuard = (guard: LogoutGuard) => () => void;
 
 export default function AppLayout() {
   const { logout } = useAuth();
+  const { theme, toggleTheme } = usePublicTheme();
+  const dark = theme === "dark";
   const logoutGuard = useRef<LogoutGuard | null>(null);
   const loggingOut = useRef(false);
   const registerLogoutGuard = useCallback<RegisterLogoutGuard>((guard) => {
@@ -36,11 +42,30 @@ export default function AppLayout() {
   }
 
   return (
-    <SidebarProvider>
-      <AppSidebar onLogout={handleLogout} />
+    <SidebarProvider
+      className={cn("q-theme workspace", dark && "dark")}
+      style={{ "--sidebar-width": "12.5rem" } as CSSProperties}
+    >
+      <header className="workspace-header">
+        <svg aria-hidden="true" className="absolute" width="0" height="0">
+          <filter id="workspace-logo-mint" colorInterpolationFilters="sRGB">
+            <feComponentTransfer>
+              <feFuncR type="linear" slope="1.0114" intercept="-0.0012" />
+              <feFuncG type="linear" slope="1.0395" intercept="-0.0068" />
+              <feFuncB type="linear" slope="1.3182" intercept="-0.0923" />
+            </feComponentTransfer>
+          </filter>
+        </svg>
+        <SidebarTrigger className="size-9 text-library-foreground md:hidden" />
+        <Link to="/library" className="workspace-wordmark">
+          <QuiescentLogo dark={dark} className="workspace-logo size-7 rounded-md" />
+          <span>Quiescent</span>
+        </Link>
+        <div className="ml-auto"><ThemeToggle dark={dark} onToggle={toggleTheme} /></div>
+      </header>
+      <AppSidebar dark={dark} onLogout={handleLogout} />
 
-      <SidebarInset>
-        <SidebarTrigger className="m-2 md:hidden" />
+      <SidebarInset className="min-w-0 bg-library-background">
         <Outlet context={registerLogoutGuard} />
       </SidebarInset>
     </SidebarProvider>
