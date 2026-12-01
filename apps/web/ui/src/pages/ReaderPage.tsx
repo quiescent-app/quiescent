@@ -16,45 +16,103 @@ interface SavedReadingSession extends ReadingCheckpoint {
   resource: { id: string; title: string; sourceDomain: string | null; content: string };
 }
 
+const POSITION_SAVE_INTERVAL_MS = 750;
+
 function SavedArticle({ session }: { session: SavedReadingSession }) {
-  const [checkpoint, setCheckpoint] = useState<ReadingCheckpoint>(session);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error" | "conflict">("idle");
+  const [savedProgress, setSavedProgress] = useState(session.progress);
+  const [saveError, setSaveError] = useState<"retry" | "conflict" | null>(null);
 
   useEffect(() => {
     window.scrollTo(0, session.scrollOffset ?? 0);
-  }, [session.scrollOffset]);
+    const getScrollOffset = () => Math.max(0, Math.round(window.scrollY));
+    let lastScrollOffset = getScrollOffset();
+    let checkpoint: ReadingCheckpoint = session;
+    let pending: Pick<ReadingCheckpoint, "progress" | "scrollOffset"> | null = null;
+    let timer: number | undefined;
+    let saving = false;
+    let flushRequested = false;
+    let conflict = false;
+    let mounted = true;
 
-  async function savePosition() {
-    const root = document.documentElement;
-    const scrollOffset = Math.max(0, Math.round(window.scrollY));
-    const distance = root.scrollHeight - root.clientHeight;
-    const progress = distance > 0 ? Math.min(100, Math.round(scrollOffset / distance * 100)) : 100;
-    setSaveStatus("saving");
-    try {
-      setCheckpoint(await apiRequest<ReadingCheckpoint>(`api/reader/sessions/${checkpoint.id}/progress`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ progress, scrollOffset, revision: checkpoint.revision }),
-      }));
-      setSaveStatus("saved");
-    } catch (error) {
-      setSaveStatus(error instanceof ApiError && error.status === 409 ? "conflict" : "error");
+    async function savePosition() {
+      window.clearTimeout(timer);
+      timer = undefined;
+      if (!pending || conflict) return;
+      if (saving) {
+        flushRequested = true;
+        return;
+      }
+
+      const position = pending;
+      pending = null;
+      if (position.progress === checkpoint.progress && position.scrollOffset === checkpoint.scrollOffset) return;
+
+      saving = true;
+      try {
+        checkpoint = await apiRequest<ReadingCheckpoint>(`api/reader/sessions/${session.id}/progress`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...position, revision: checkpoint.revision }),
+          keepalive: true,
+        });
+        if (mounted) {
+          setSavedProgress(checkpoint.progress);
+          setSaveError(null);
+        }
+      } catch (error) {
+        conflict = error instanceof ApiError && error.status === 409;
+        pending ??= position;
+        if (mounted) setSaveError(conflict ? "conflict" : "retry");
+      } finally {
+        saving = false;
+        if (flushRequested) {
+          flushRequested = false;
+          void savePosition();
+        }
+      }
     }
-  }
+
+    function trackPosition() {
+      const scrollOffset = getScrollOffset();
+      if (conflict || scrollOffset === lastScrollOffset) return;
+      lastScrollOffset = scrollOffset;
+      const root = document.documentElement;
+      const distance = root.scrollHeight - root.clientHeight;
+      const progress = distance > 0 ? Math.min(100, Math.round(scrollOffset / distance * 100)) : 100;
+      pending = { progress, scrollOffset };
+      timer ??= window.setTimeout(() => void savePosition(), POSITION_SAVE_INTERVAL_MS);
+    }
+
+    function flushPosition() {
+      trackPosition();
+      void savePosition();
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") flushPosition();
+    }
+
+    window.addEventListener("scroll", trackPosition, { passive: true });
+    window.addEventListener("pagehide", flushPosition);
+    window.addEventListener("online", savePosition);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      mounted = false;
+      window.removeEventListener("scroll", trackPosition);
+      window.removeEventListener("pagehide", flushPosition);
+      window.removeEventListener("online", savePosition);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void savePosition();
+    };
+  }, [session]);
 
   return (
     <>
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-library-border bg-library-background py-3">
         <LibraryLink />
-        <div className="flex items-center gap-3">
-          <span className="text-xs tabular-nums text-library-muted-foreground">{checkpoint.progress}% saved</span>
-          <Button size="sm" variant="outline" disabled={saveStatus === "saving" || saveStatus === "conflict"} onClick={() => void savePosition()}>
-            {saveStatus === "saving" ? "Saving…" : "Save position"}
-          </Button>
-        </div>
-        {saveStatus === "saved" && <span role="status" className="sr-only">Reading position saved</span>}
-        {saveStatus === "error" && <p role="alert" className="w-full text-sm">Couldn’t save your position. Try again.</p>}
-        {saveStatus === "conflict" && <p role="alert" className="w-full text-sm">Your saved position changed. Reopen this article from the Library.</p>}
+        <span className="text-xs tabular-nums text-library-muted-foreground">{savedProgress}% saved</span>
+        {saveError === "retry" && <p role="alert" className="w-full text-sm">Couldn’t save your position yet. Keep this article open and scroll to try again.</p>}
+        {saveError === "conflict" && <p role="alert" className="w-full text-sm">Your saved position changed. Reopen this article from the Library.</p>}
       </div>
       <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
