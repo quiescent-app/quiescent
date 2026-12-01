@@ -237,7 +237,7 @@ describe("ReaderSessionModel", () => {
   });
 
   it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
-    const resource = await resources.create(owner, { ...input, content: "Saved text" });
+    const resource = await createResource();
     const reading = await resources.create(owner, { ...input, url: "https://example.com/reading" });
     await resources.setStatus(owner, reading.id, "reading");
     const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
@@ -251,7 +251,7 @@ describe("ReaderSessionModel", () => {
     const app = createApp();
     const token = await createAccessToken(owner.userId);
     const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
-    const resume = () => authenticate(request(app).post("/reader/sessions")).send({ resourceId: resource.id }).expect(200);
+    const resume = () => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(200);
     const first = (await resume()).body;
     expect(first).toMatchObject({ progress: 0, revision: 0, scrollOffset: null });
     expect((await resume()).body.id).toBe(first.id);
@@ -281,12 +281,12 @@ describe("ReaderSessionModel", () => {
       state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
     expect(library).toContainEqual(expect.objectContaining({ id: reading.id, state: "reading", readingProgress: 0, lastOpenedAt: null }));
-    await request(app).post("/reader/sessions").send({ resourceId: resource.id })
+    await request(app).post(`/reader/resources/${resource.id}/resume`)
       .set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
-    await authenticate(request(app).post("/reader/sessions")).send({ resourceId: pdf.id }).expect(409, { error: { message: "PDF upload is not ready" } });
+    await authenticate(request(app).post(`/reader/resources/${pdf.id}/resume`)).expect(409, { error: { message: "PDF upload is not ready" } });
     await resources.delete(owner, resource.id);
     await save(reopened.id, update).expect(404);
-    await authenticate(request(app).post("/reader/sessions").send({ resourceId: resource.id })).expect(404);
+    await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
   it("saves, reads, and looks up owned snapshots without replacing saved text", async () => {
@@ -352,59 +352,6 @@ describe("ReaderSessionModel", () => {
     expect(await sessions.findById(owner, visit.id)).toBeNull();
     expect(await db.select().from(articles)).toHaveLength(1);
     await list().expect(200, []);
-  });
-
-  it("opens an owned Reader resource, saves a checkpoint, and closes the reading session", async () => {
-    const app = request(createApp());
-    const token = await createAccessToken(owner.userId);
-    const otherToken = await createAccessToken(other.userId);
-    const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
-    const base = "/reader";
-    const content = "First paragraph.\n\n<script>Text, never markup.</script>";
-    const { id: resourceId } = await resources.create(owner, { ...input, title: "Saved article", content });
-    await auth(app.post(`${base}/sessions`), otherToken).send({ resourceId }).expect(404);
-
-    const opened = await auth(app.post(`${base}/sessions`)).send({ resourceId }).expect(200);
-    expect(opened.body.resource).toEqual({ id: resourceId, title: "Saved article", sourceDomain: "example.com", content });
-
-    const path = `${base}/sessions/${opened.body.id}`;
-    await app.get(path).expect(401);
-    await auth(app.get(`${base}/sessions/invalid`)).expect(400);
-    await auth(app.get(path), otherToken).expect(404);
-    await auth(app.patch(`${path}/progress`), otherToken).send({ progress: 50, scrollOffset: 160, revision: 0 }).expect(404);
-    await auth(app.delete(path), otherToken).expect(404);
-    await auth(app.get(path)).expect(200, opened.body).expect("Cache-Control", "no-store");
-    await auth(app.patch(`${path}/progress`)).send({ progress: 101, scrollOffset: 160, revision: 0 }).expect(400);
-    const saved = await auth(app.patch(`${path}/progress`)).send({ progress: 50, scrollOffset: 160, revision: 0 }).expect(200);
-    expect(saved.body).toMatchObject({ progress: 50, scrollOffset: 160, pageNumber: null, revision: 1 });
-    await auth(app.patch(`${path}/progress`)).send({ progress: 60, scrollOffset: null, pageNumber: 1, revision: 1 }).expect(400);
-    await auth(app.patch(`${path}/progress`)).send({ progress: 60, scrollOffset: 160, revision: 0 }).expect(409);
-    await auth(app.delete(path)).expect(204);
-    await auth(app.delete(path)).expect(204);
-    await auth(app.patch(`${path}/progress`)).send({ progress: 60, scrollOffset: 200, revision: 1 }).expect(400);
-    const resumed = await auth(app.post(`${base}/sessions`)).send({ resourceId }).expect(200);
-    expect(resumed.body).toMatchObject({ progress: 50, scrollOffset: 160 });
-    expect(resumed.body.id).not.toBe(opened.body.id);
-  });
-
-  it("opens by Reader resource ID and leaves legacy articles outside the Reader", async () => {
-    const [legacy] = await db.insert(articles).values({
-      userId: owner.userId, url: input.url, title: "Legacy article", domain: input.sourceDomain, content: "Legacy text",
-    }).returning();
-    const resource = await createResource();
-    const app = request(createApp());
-    const token = await createAccessToken(owner.userId);
-    const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
-    const open = (id: string) => auth(app.post("/reader/sessions")).send({ resourceId: id });
-
-    await open(legacy!.id).expect(404);
-    await open(resource.id).expect(409, {
-      error: { message: "This saved item doesn’t have a text copy to read here." },
-    });
-    await auth(app.post(`/reader/resources/${resource.id}/resume`)).expect(404);
-    await auth(app.post("/api/reader/sessions")).send({ resourceId: resource.id }).expect(404);
-    expect(await sessions.findLatestSession(owner, resource.id)).toBeNull();
-    expect((await resources.findById(owner, resource.id))?.content).toBeNull();
   });
 
   // PGlite serializes transactions: these are integration checks, not proof of

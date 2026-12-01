@@ -16,6 +16,11 @@ interface SavedReadingSession extends ReadingCheckpoint {
   resource: { id: string; title: string; sourceDomain: string | null; content: string };
 }
 
+type SavedResource = Omit<SavedReadingSession["resource"], "content"> & {
+  sourceType: "url" | "pdf";
+  content: string | null;
+};
+
 const POSITION_SAVE_INTERVAL_MS = 750;
 
 function SavedArticle({ session }: { session: SavedReadingSession }) {
@@ -52,7 +57,7 @@ function SavedArticle({ session }: { session: SavedReadingSession }) {
         checkpoint = await apiRequest<ReadingCheckpoint>(`reader/sessions/${session.id}/progress`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...position, revision: checkpoint.revision }),
+          body: JSON.stringify({ ...position, pageNumber: null, revision: checkpoint.revision }),
           keepalive: true,
         });
         if (mounted) {
@@ -141,19 +146,33 @@ function ReaderArticle({ articleId }: { articleId: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<SavedReadingSession>("reader/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resourceId: articleId }),
-      signal: controller.signal,
-    }).then((session) => {
-      if (!controller.signal.aborted) setResult(session);
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) {
-        setResult({ error: error instanceof ApiError && (error.status === 404 || error.status === 409)
-          ? error.message : "Couldn’t open this article. Try again." });
+    const { signal } = controller;
+    const resourcePath = `reader/resources/${encodeURIComponent(articleId)}`;
+
+    async function openArticle() {
+      try {
+        const resource = await apiRequest<SavedResource>(resourcePath, { signal });
+        if (signal.aborted) return;
+        const { content } = resource;
+        if (resource.sourceType === "pdf") {
+          setResult({ error: "PDF upload is not ready" });
+          return;
+        }
+        if (!content?.trim()) {
+          setResult({ error: "This saved item doesn’t have a text copy to read here." });
+          return;
+        }
+        const checkpoint = await apiRequest<ReadingCheckpoint>(`${resourcePath}/resume`, { method: "POST", signal });
+        if (!signal.aborted) setResult({ ...checkpoint, resource: { ...resource, content } });
+      } catch (error) {
+        if (!signal.aborted) {
+          setResult({ error: error instanceof ApiError && (error.status === 404 || error.status === 409)
+            ? error.message : "Couldn’t open this article. Try again." });
+        }
       }
-    });
+    }
+
+    void openArticle();
     return () => controller.abort();
   }, [articleId, attempt]);
 
