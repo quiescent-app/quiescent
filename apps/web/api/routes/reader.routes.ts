@@ -1,7 +1,7 @@
 import { Router } from "express";
 
+import { readerProgressController } from "../controller/readerProgress.controller.js";
 import { readerResourceController } from "../controller/readerResource.controller.js";
-import { readerSessionController } from "../controller/readerSession.controller.js";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 
@@ -25,8 +25,6 @@ readerRouter.post("/resources", readerResourceController.save);
 readerRouter.get("/resources/by-url", readerResourceController.getByUrl);
 readerRouter.get("/resources/:id", readerResourceController.get);
 readerRouter.delete("/resources/:id", readerResourceController.remove);
+readerRouter.post("/resources/:id/resume", readerProgressController.resume);
 
-readerRouter.post("/sessions", readerSessionController.open);
-readerRouter.get("/sessions/:id", readerSessionController.get);
-readerRouter.patch("/sessions/:id/progress", readerSessionController.saveProgress);
-readerRouter.delete("/sessions/:id", readerSessionController.close);
+readerRouter.patch("/sessions/:id/progress", readerProgressController.saveProgress);
