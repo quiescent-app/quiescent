@@ -7,6 +7,10 @@
   NODE_VERSION = "24"
   VITE_API_BASE_URL = "https://quiescent-staging.netlify.app/api"
 
+# Both projects use Netlify's production context; the Git branch selects the API.
+[context.main.environment]
+  VITE_API_BASE_URL = "https://quiescent.app/api"
+
 [functions]
   directory = "apps/web/api/netlify/functions"
   node_bundler = "nft"

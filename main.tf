@@ -25,9 +25,9 @@ variable "staging_web_origins" {
 }
 
 variable "production_web_origins" {
-  description = "Exact HTTPS origins allowed for production browser access once its frontend exists."
+  description = "Exact HTTPS origins allowed for production browser access."
   type        = list(string)
-  default     = []
+  default     = ["https://quiescent.app"]
 
   validation {
     condition = alltrue([
