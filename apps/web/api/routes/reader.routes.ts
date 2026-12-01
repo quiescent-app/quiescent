@@ -14,7 +14,5 @@ readerRouter.use(["/resources", "/sessions"], (_req, res, next) => {
 readerRouter.use(requireAuth());
 readerRouter.param("id", validateReaderRouteId);
 
-readerRouter.get("/library", readerProgressController.listLibrary);
-readerRouter.get("/library/pages", readerProgressController.pageLibrary);
 readerRouter.use("/resources", readerResourceRouter);
 readerRouter.patch("/sessions/:id/progress", readerProgressController.saveProgress);
