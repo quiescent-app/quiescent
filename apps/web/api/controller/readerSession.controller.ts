@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
 import type { ReaderSession } from "../schema/readerSession.schema.js";
-import { requireSavedContent, readerResourceService } from "../service/readerResource.service.js";
+import { readerResourceService } from "../service/readerResource.service.js";
 import { readerSessionService } from "../service/readerSession.service.js";
 import { requireReaderBody, requireReaderId } from "../utils/reader.utils.js";
 
@@ -14,8 +14,11 @@ function readerCheckpoint(session: ReaderSession) {
 
 function readableResource(resource: ReaderResource) {
   if (resource.sourceType === "pdf") throw new AppError(HttpStatus.CONFLICT, "PDF upload is not ready");
-  const { id, title, sourceDomain } = resource;
-  return { id, title, sourceDomain, content: requireSavedContent(resource.content) };
+  const { id, title, sourceDomain, content } = resource;
+  if (!content?.trim()) {
+    throw new AppError(HttpStatus.CONFLICT, "This saved item doesn’t have a text copy to read here.", "article_content_not_saved");
+  }
+  return { id, title, sourceDomain, content };
 }
 
 const open: RequestHandler = async (req, res) => {
