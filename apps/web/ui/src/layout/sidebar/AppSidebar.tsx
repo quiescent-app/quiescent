@@ -1,12 +1,13 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { cn } from "cn";
 
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarHeader,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -15,7 +16,7 @@ import {
 
 import { mainNavigation, bottomNavigation } from "./navigation";
 
-export function AppSidebar({ onLogout }: { onLogout: () => void }) {
+export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => void }) {
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
 
   const { pathname } = useLocation();
@@ -35,7 +36,7 @@ export function AppSidebar({ onLogout }: { onLogout: () => void }) {
                 }}
               />
             }
-            isActive={pathname === item.path}
+            isActive={pathname === item.path || pathname.startsWith(`${item.path}/`)}
             tooltip={item.label}
             className="h-10 rounded-lg px-3 text-sm"
           >
@@ -48,21 +49,10 @@ export function AppSidebar({ onLogout }: { onLogout: () => void }) {
   );
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-[#dce5d8]">
-      {/* Branding */}
-      <SidebarHeader className="p-3">
-        <div className="flex h-11 items-center gap-3 px-2 group-data-[collapsible=icon]:px-0">
-          <img className="size-8 shrink-0 rounded-lg object-cover" src="/quiescent-logo.png" alt="" />
-
-          <span className="truncate font-serif text-lg text-[#233d35] group-data-[collapsible=icon]:hidden">
-            Quiescent
-          </span>
-        </div>
-      </SidebarHeader>
-
-      {/* Main navigation */}
+    <Sidebar collapsible="icon" className={cn("q-theme workspace-sidebar border-sidebar-border", dark && "dark")}>
       <SidebarContent>
-        <SidebarGroup className="px-3 py-2 group-data-[collapsible=icon]:px-2">
+        <SidebarGroup className="px-3 pt-5 group-data-[collapsible=icon]:px-2">
+          <SidebarGroupLabel className="font-bold tracking-widest uppercase">Workspace</SidebarGroupLabel>
           {renderNavigation(mainNavigation)}
         </SidebarGroup>
       </SidebarContent>

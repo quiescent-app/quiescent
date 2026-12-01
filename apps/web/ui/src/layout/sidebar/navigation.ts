@@ -21,9 +21,4 @@ export const bottomNavigation: NavigationItem[] = [
     path: "/account",
     icon: UserRound,
   },
-  {
-    label: "Setting",
-    path: "/setting",
-    icon: BookOpen,
-  },
 ];

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -33,7 +33,7 @@ it("renders a saved Reader resource as text and saves a reading position", async
   expect(await screen.findByRole("heading", { name: "Saved article" })).toBeVisible();
   expect(screen.getByText("<script>Plain text</script>")).toBeVisible();
   expect(document.querySelector("article script")).toBeNull();
-  expect(scrollTo).toHaveBeenCalledWith(0, 150);
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 150));
   expect(apiRequest).toHaveBeenCalledWith("api/reader/sessions", expect.objectContaining({
     method: "POST", body: JSON.stringify({ resourceId: "resource" }),
   }));
@@ -53,7 +53,7 @@ it("explains when a saved URL has no text and offers a way back to the Library",
     </MemoryRouter>,
   );
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(await screen.findByText(message, { selector: '[role="alert"]' })).toBeVisible();
   expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/library");
   expect(screen.queryByRole("button", { name: "Save position" })).toBeNull();
 });

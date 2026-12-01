@@ -1,7 +1,11 @@
-import { useCallback, useRef } from "react";
-import { Outlet } from "react-router-dom";
+import { useCallback, useRef, type CSSProperties } from "react";
+import { Link, Outlet } from "react-router-dom";
+import { cn } from "cn";
 
 import { useAuth } from "@/auth/useAuth";
+import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
+import { ThemeToggle } from "@/components/custom/ThemeToggle";
+import { useAppearance } from "@/hooks/use-appearance";
 import { AppSidebar } from "./sidebar/AppSidebar";
 import {
   SidebarInset,
@@ -14,6 +18,7 @@ export type RegisterLogoutGuard = (guard: LogoutGuard) => () => void;
 
 export default function AppLayout() {
   const { logout } = useAuth();
+  const { dark, toggle } = useAppearance();
   const logoutGuard = useRef<LogoutGuard | null>(null);
   const loggingOut = useRef(false);
   const registerLogoutGuard = useCallback<RegisterLogoutGuard>((guard) => {
@@ -36,11 +41,21 @@ export default function AppLayout() {
   }
 
   return (
-    <SidebarProvider>
-      <AppSidebar onLogout={handleLogout} />
+    <SidebarProvider
+      className={cn("q-theme workspace", dark && "dark")}
+      style={{ "--sidebar-width": "12.5rem" } as CSSProperties}
+    >
+      <header className="workspace-header">
+        <SidebarTrigger className="size-9 text-library-foreground md:hidden" />
+        <Link to="/library" className="workspace-wordmark">
+          <QuiescentLogo dark={dark} className="size-7 rounded-md" />
+          <span>Quiescent</span>
+        </Link>
+        <div className="ml-auto"><ThemeToggle dark={dark} onToggle={toggle} /></div>
+      </header>
+      <AppSidebar dark={dark} onLogout={handleLogout} />
 
-      <SidebarInset>
-        <SidebarTrigger className="m-2 md:hidden" />
+      <SidebarInset className="min-w-0 bg-library-background">
         <Outlet context={registerLogoutGuard} />
       </SidebarInset>
     </SidebarProvider>

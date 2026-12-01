@@ -44,7 +44,7 @@ function SavedArticle({ session }: { session: SavedReadingSession }) {
 
   return (
     <>
-      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-library-border bg-library-background py-3">
+      <div className="sticky top-[var(--workspace-header,0px)] z-10 flex flex-wrap items-center justify-between gap-2 border-b border-library-border bg-library-background py-3">
         <LibraryLink />
         <div className="flex items-center gap-3">
           <span className="text-xs tabular-nums text-library-muted-foreground">{checkpoint.progress}% saved</span>
