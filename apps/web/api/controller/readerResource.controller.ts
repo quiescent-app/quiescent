@@ -16,7 +16,7 @@ export const resolveReaderResource: RequestHandler = async (req, res) => {
     snapshot = { title, content };
   }
   const { resource, created } = await readerResourceService.resolveSavedResource(res.locals.userId, url, snapshot);
-  res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json({
+  res.set("Cache-Control", "no-store").status(created ? HttpStatus.CREATED : HttpStatus.OK).json({
     id: resource.id, title: resource.title, sourceDomain: resource.sourceDomain, status: resource.status,
   });
 };

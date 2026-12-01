@@ -2,7 +2,7 @@ import type { ErrorRequestHandler } from "express";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
 
-export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) => {
+export const errorMiddleware: ErrorRequestHandler = (error, req, res, _next) => {
   void _next;
 
   if (error instanceof AppError) {
@@ -48,7 +48,8 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
     return;
   }
 
-  if (!res.locals.readerRequestId) console.error("Unhandled error:", error);
+  // Database errors on Reader routes can include saved URLs and article text.
+  if (!/^\/api\/reader(?:\/|$)/i.test(req.path)) console.error("Unhandled error:", error);
   res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
     error: { message: "Internal server error" },
   });

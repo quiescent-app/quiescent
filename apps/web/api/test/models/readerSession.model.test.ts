@@ -76,7 +76,6 @@ describe("ReaderSessionModel", () => {
   afterEach(async () => {
     if (client) await client.close();
     state.current = undefined;
-    vi.restoreAllMocks();
   });
 
   it("should save progress, status, failure code, and modification time for an open session", async () => {
@@ -287,15 +286,14 @@ describe("ReaderSessionModel", () => {
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
-  it("resolves owned snapshots idempotently and logs only request status", async () => {
+  it("resolves owned snapshots idempotently", async () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const otherToken = await createAccessToken(other.userId);
     const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
     const base = "/api/reader";
-    const url = "https://example.com/story?token=private";
+    const url = "https://example.com/story?edition=1";
     const content = "First paragraph. ".repeat(1500);
-    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
     await db.insert(articles).values({
       userId: owner.userId, url, title: "Legacy article", domain: "example.com", content,
     });
@@ -318,12 +316,7 @@ describe("ReaderSessionModel", () => {
     await auth(app.post(`${base}/resources/resolve`)).send({ url }).expect(200, resolved.body);
     expect(await resources.findById(owner, resourceId)).toMatchObject({ content });
     expect(resolved.headers["cache-control"]).toBe("no-store");
-    const requestId = resolved.headers["x-request-id"];
-    expect(requestId).toMatch(/^[\da-f-]{36}$/);
-    const entry = log.mock.calls.map(([line]) => JSON.parse(line)).find((log) => log.requestId === requestId);
-    expect(entry).toEqual({ event: "reader.request", requestId, method: "POST", status: 201, durationMs: expect.any(Number) });
-    expect(JSON.stringify(log.mock.calls)).not.toContain("token=private");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("First paragraph");
+    expect(resolved.headers["x-request-id"]).toBeUndefined();
   });
 
   // PGlite serializes transactions: these are integration checks, not proof of

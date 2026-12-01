@@ -5,7 +5,7 @@ import { errorMiddleware } from "./middleware/error.middleware.js";
 import authRouter from "./routes/auth.routes.js";
 import { articleRouter } from "./routes/article.routes.js";
 import { readerProgressRouter } from "./routes/readerProgress.routes.js";
-import { readerRequestLogging, readerRouter } from "./routes/reader.routes.js";
+import { readerRouter } from "./routes/reader.routes.js";
 import { userRouter } from "./routes/user.routes.js";
 import { corsMiddleware } from "./middleware/cors.middleware.js";
 
@@ -13,7 +13,6 @@ export function createApp(): Express {
   const app = express();
 
   app.use(corsMiddleware());
-  app.use("/api/reader", readerRequestLogging);
   app.use("/api/reader/resources/resolve", express.json({ limit: "512kb" }));
   app.use(express.json({ limit: "16kb" }));
   app.use((req, res, next) => {
