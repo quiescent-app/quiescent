@@ -17,6 +17,9 @@ interface LibraryCardProps {
   item: LibraryItem;
 }
 
+const readingStates = { not_started: "Not started", reading: "Reading", finished: "Finished" };
+const openedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 export function LibraryCard({ item }: LibraryCardProps) {
   const isPdf = item.type === "pdf";
   const Icon = isPdf ? FileText : Newspaper;
@@ -59,6 +62,17 @@ export function LibraryCard({ item }: LibraryCardProps) {
           <span>
             Saved <time dateTime={item.createdAt}>{savedDate}</time>
           </span>
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[11px] leading-4 text-library-muted-foreground">
+          <span>{readingStates[item.state]}</span>
+          {item.lastOpenedAt && <>
+            <span aria-hidden="true">·</span>
+            <span>Last opened <time dateTime={item.lastOpenedAt}>{openedDateFormat.format(new Date(item.lastOpenedAt))}</time></span>
+          </>}
+          {isPdf && <>
+            <span aria-hidden="true">·</span>
+            <span>PDF unavailable</span>
+          </>}
         </div>
       </CardContent>
 
