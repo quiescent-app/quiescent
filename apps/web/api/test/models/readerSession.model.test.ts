@@ -319,7 +319,7 @@ describe("ReaderSessionModel", () => {
     await auth(app.post(base)).send({ url, title: "Replacement", content: "Replacement text." }).expect(200, saved.body);
   });
 
-  it("fills in missing text and deletes the owned resource and checkpoints from both Library views", async () => {
+  it("fills in missing text and deletes the owned resource and checkpoints from the Library", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
     await sessions.updateProgress(owner, visit.id, position, 0);
@@ -338,9 +338,7 @@ describe("ReaderSessionModel", () => {
       .toMatchObject({ id: resource.id, title: input.title, status: "reading", hasContent: true });
     expect(await sessions.findById(owner, visit.id)).toMatchObject(position);
     const list = () => auth(app.get("/library"));
-    const pages = () => auth(app.get("/library/pages"));
     expect((await list().expect(200)).body).toHaveLength(1);
-    expect((await pages().expect(200)).body.pages.reading.total).toBe(1);
 
     await app.delete(path).expect(401);
     await app.delete(path).set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
@@ -351,7 +349,6 @@ describe("ReaderSessionModel", () => {
     expect(await sessions.findById(owner, visit.id)).toBeNull();
     expect(await db.select().from(articles)).toHaveLength(1);
     await list().expect(200, []);
-    expect((await pages().expect(200)).body.pages.reading.total).toBe(0);
   });
 
   it("opens an owned Reader resource, saves a checkpoint, and closes the reading session", async () => {
@@ -398,8 +395,8 @@ describe("ReaderSessionModel", () => {
     const open = (id: string) => auth(app.post("/reader/sessions")).send({ resourceId: id });
 
     await open(legacy!.id).expect(404);
-    await open(resource.id).expect(409).expect(({ body }) => {
-      expect(body.error.code).toBe("article_content_not_saved");
+    await open(resource.id).expect(409, {
+      error: { message: "This saved item doesn’t have a text copy to read here." },
     });
     await auth(app.post(`/reader/resources/${resource.id}/resume`)).expect(404);
     await auth(app.post("/api/reader/sessions")).send({ resourceId: resource.id }).expect(404);
@@ -429,52 +426,28 @@ describe("ReaderSessionModel", () => {
     expect((await resources.findById(owner, resource.id))?.lastAccessedAt).toEqual(latest?.createdAt);
   });
 
-  it("returns five per status and continues in either order with microsecond precision and ID ties", async () => {
-    const categories = readerResources.status.enumValues;
-    await db.insert(readerResources).values(categories.flatMap((status, category) =>
-      Array.from({ length: 7 }, (_, index) => ({
-        ...input, userId: owner.userId, status, title: `${status} ${index}`,
-        id: `00000000-0000-4000-8000-${category}${String(index).padStart(11, "0")}`,
-        url: `https://example.com/${status}/${index}`,
-        createdAt: sql`${`2026-10-01T00:00:00.00000${Math.floor(index / 2)}Z`}::timestamptz`,
-      })),
-    ));
+  it("returns every matching Library item in the requested save-date order", async () => {
+    await db.insert(readerResources).values(Array.from({ length: 7 }, (_, index) => ({
+      ...input, userId: owner.userId, title: `Article ${index}`,
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      url: `https://example.com/${index}`,
+      createdAt: sql`${`2026-10-01T00:00:00.00000${Math.floor(index / 2)}Z`}::timestamptz`,
+    })));
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
-    const path = "/library/pages";
-    const get = (query: Record<string, string> = {}) =>
-      app.get(path).query(query).set("Authorization", `Bearer ${token}`);
-    await app.get(path).expect(401);
+    const get = (sort: string) =>
+      app.get("/library").query({ sort, type: "article" }).set("Authorization", `Bearer ${token}`);
 
-    for (const sort of ["newest", "oldest"] as const) {
+    for (const sort of ["newest", "oldest"]) {
       const order = sort === "newest" ? [6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6];
-      const { body } = await get(sort === "newest" ? {} : { sort }).expect(200);
-      expect(body.sources).toEqual(["example.com"]);
-      for (const status of categories) {
-        const page = body.pages[status];
-        expect(page).toMatchObject({
-          total: 7, nextCursor: expect.any(String),
-          items: order.slice(0, 5).map((index) => expect.objectContaining({ title: `${status} ${index}`, state: status })),
-        });
-        expect(page.items[0]).not.toHaveProperty("cursorAt");
-        const next = await get({ status, sort, cursor: page.nextCursor }).expect(200);
-        expect(next.body).toEqual({
-          status, total: 7, nextCursor: null,
-          items: order.slice(5).map((index) => expect.objectContaining({ title: `${status} ${index}`, state: status })),
-        });
-      }
-      const cursor = body.pages.reading.nextCursor;
-      await get({ sort, cursor }).expect(400);
-      await get({ sort, status: "finished", cursor }).expect(400);
-      await get({ sort: sort === "newest" ? "oldest" : "newest", status: "reading", cursor }).expect(400);
-      await get({ sort, status: "reading", cursor, source: "example.com" }).expect(400);
-      await get({ sort, status: "reading", cursor, type: "article" }).expect(400);
+      const { body } = await get(sort).expect(200);
+      expect(body).toEqual(order.map((index) =>
+        expect.objectContaining({ title: `Article ${index}`, state: "not_started" })));
     }
-    await get({ status: "reading", cursor: "bad" }).expect(400);
-    await get({ sort: "invalid" }).expect(400);
+    await get("invalid").expect(400);
   });
 
-  it("filters saved resources before pagination and scopes results and sources to the owner", async () => {
+  it("filters saved resources by type and source within the owner's Library", async () => {
     await db.insert(readerResources).values([
       ...Array.from({ length: 6 }, (_, index) => ({
         ...input, userId: owner.userId, url: `https://other.example/${index}`, sourceDomain: "other.example",
@@ -488,17 +461,19 @@ describe("ReaderSessionModel", () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const get = (query: Record<string, string>) =>
-      app.get("/library/pages").query(query).set("Authorization", `Bearer ${token}`);
+      app.get("/library").query(query).set("Authorization", `Bearer ${token}`);
+    await app.get("/library").query({ type: "pdf" }).expect(401);
     const filtered = await get({ type: "article", source: "example.com" }).expect(200);
-    expect(filtered.body.sources).toEqual(["Uploaded PDF", "example.com", "other.example"]);
-    expect(filtered.body.pages.not_started).toEqual({
-      items: [expect.objectContaining({ id: resource.id, title: input.title })], total: 1, nextCursor: null,
-    });
-    expect(filtered.body.pages.finished).toMatchObject({
-      items: [expect.objectContaining({ title: "Finished resource" })], total: 1, nextCursor: null,
-    });
-    expect(filtered.body.pages.reading).toEqual({ items: [], total: 0, nextCursor: null });
+    expect(filtered.body).toHaveLength(2);
+    expect(filtered.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: resource.id, title: input.title, state: "not_started" }),
+      expect.objectContaining({ title: "Finished resource", state: "finished" }),
+    ]));
     const documents = await get({ type: "pdf" }).expect(200);
-    expect(documents.body.pages.not_started).toMatchObject({ items: [expect.objectContaining({ id: pdf.id })], total: 1 });
+    expect(documents.body).toEqual([expect.objectContaining({ id: pdf.id, type: "pdf" })]);
+    await get({ source: "Uploaded PDF" }).expect(200, documents.body);
+    await get({ source: "private.example" }).expect(200, []);
+    await get({ type: "video" }).expect(400);
+    await get({ source: "" }).expect(400);
   });
 });
