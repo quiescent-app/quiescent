@@ -236,9 +236,10 @@ describe("ReaderSessionModel", () => {
     expect(await resources.findById(owner, resource.id)).toEqual(resourceBefore);
   });
 
-  it("resumes saved checkpoints, rejects stale writes, and isolates Library data", async () => {
+  it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
     const resource = await createResource();
     const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
+    await resources.create(other, input);
     await db.insert(articles).values([
       { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
         content: "private article content", readingProgress: 25 },
@@ -250,7 +251,7 @@ describe("ReaderSessionModel", () => {
     const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
     const resume = () => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(200);
     const first = (await resume()).body;
-    expect(first).toMatchObject({ progress: 25, revision: 0, scrollOffset: null });
+    expect(first).toMatchObject({ progress: 0, revision: 0, scrollOffset: null });
     expect((await resume()).body.id).toBe(first.id);
     const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
     const update = { ...position, revision: 0 };
@@ -273,8 +274,8 @@ describe("ReaderSessionModel", () => {
     const path = "/reader/library";
     await request(app).get(path).expect(401);
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
-    expect(library).toHaveLength(3);
-    expect(library[0]).toEqual({ id: resource.id, title: "Extension article", domain: input.sourceDomain, type: "article",
+    expect(library).toHaveLength(2);
+    expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
       state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
     await request(app).post(`/reader/resources/${resource.id}/resume`)
