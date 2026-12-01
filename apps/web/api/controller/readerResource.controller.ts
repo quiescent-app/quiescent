@@ -1,22 +1,42 @@
 import type { RequestHandler } from "express";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
+import type { ReaderResource } from "../schema/readerResource.schema.js";
 import { readerResourceService } from "../service/readerResource.service.js";
 import { requireReaderBody } from "../utils/reader.utils.js";
 
-export const resolveReaderResource: RequestHandler = async (req, res) => {
+function metadata(resource: ReaderResource) {
+  const { id, url, sourceType, title, sourceDomain, status, createdAt, lastAccessedAt, updatedAt } = resource;
+  return { id, url, sourceType, title, sourceDomain, status, createdAt, lastAccessedAt, updatedAt,
+    hasContent: Boolean(resource.content?.trim()) };
+}
+
+const save: RequestHandler = async (req, res) => {
   const { url, title, content } = requireReaderBody(req.body, ["url", "title", "content"]);
   if (typeof url !== "string") throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
-  let snapshot: { title: string; content: string } | undefined;
-  if (title !== undefined || content !== undefined) {
-    if (typeof title !== "string" || !title.trim() || title.includes("\0") ||
-        typeof content !== "string" || !content.trim() || content.includes("\0")) {
-      throw new AppError(HttpStatus.BAD_REQUEST, "Article title and text are required together");
-    }
-    snapshot = { title, content };
+  if (typeof title !== "string" || !title.trim() || title.includes("\0") ||
+      typeof content !== "string" || !content.trim() || content.includes("\0")) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article title and text are required");
   }
-  const { resource, created } = await readerResourceService.resolveSavedResource(res.locals.userId, url, snapshot);
-  res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json({
-    id: resource.id, title: resource.title, sourceDomain: resource.sourceDomain, status: resource.status,
-  });
+  const { resource, created } = await readerResourceService.resolveUrl(res.locals.userId, { url, title, content });
+  res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json(metadata(resource));
 };
+
+const get: RequestHandler<{ id: string }> = async (req, res) => {
+  const resource = await readerResourceService.findById(res.locals.userId, req.params.id);
+  const item = metadata(resource);
+  res.json({ ...item, content: item.hasContent ? resource.content : null });
+};
+
+const getByUrl: RequestHandler = async (req, res) => {
+  if (typeof req.query.url !== "string") throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
+  const resource = await readerResourceService.findByUrl(res.locals.userId, req.query.url);
+  res.json(metadata(resource));
+};
+
+const remove: RequestHandler<{ id: string }> = async (req, res) => {
+  await readerResourceService.delete(res.locals.userId, req.params.id);
+  res.status(HttpStatus.NO_CONTENT).end();
+};
+
+export const readerResourceController = { save, get, getByUrl, remove };

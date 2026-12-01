@@ -2,7 +2,6 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
-import { articleModel } from "../model/article.model.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
 
@@ -64,18 +63,11 @@ export class ReaderResourceService {
     return result;
   }
 
-  async resolveSavedResource(userId: string, url: string, snapshot?: { title: string; content: string }) {
-    if (snapshot) return this.resolveUrl(userId, { url, ...snapshot });
-
+  async findByUrl(userId: string, url: string) {
     const normalized = normalizeReaderUrl(url).toString();
     const existing = await readerResourceModel.findByUrl({ userId }, normalized);
-    if (existing?.content?.trim()) return { resource: existing, created: false };
-    const article = await articleModel.findByUrl(normalized, userId);
-    const title = existing?.title ?? article?.title;
-    if (!title) throw new AppError(HttpStatus.NOT_FOUND, "Saved article not found");
-    return this.resolveUrl(userId, {
-      url: normalized, title, content: requireSavedContent(article?.content),
-    });
+    if (!existing) throw new AppError(HttpStatus.NOT_FOUND, "Saved article not found");
+    return existing;
   }
 
   async findById(userId: string, id: string) {

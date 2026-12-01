@@ -8,10 +8,11 @@ import LoginPage from "../src/pages/LoginPage";
 vi.mock("../src/auth/connectExtension", () => ({ connectExtension: vi.fn().mockResolvedValue(undefined) }));
 
 function renderLogin(path = "/login", status: AuthContextType["status"] = "unauthenticated") {
+  const login = vi.fn().mockResolvedValue(undefined);
   const context: AuthContextType = {
     status,
     user: null,
-    login: vi.fn().mockResolvedValue(undefined),
+    login,
     signUp: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     updateProfile: vi.fn().mockResolvedValue(undefined),
@@ -25,7 +26,16 @@ function renderLogin(path = "/login", status: AuthContextType["status"] = "unaut
       </MemoryRouter>
     </AuthContext.Provider>,
   );
-  return { ...view, login: context.login };
+  return { ...view, login };
+}
+
+function signInButton() {
+  return screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement;
+}
+
+function fillCredentials() {
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "reader@example.com" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
 }
 
 afterEach(() => {
@@ -36,32 +46,44 @@ afterEach(() => {
 describe("LoginPage", () => {
   it("keeps sign-in disabled until the Privacy Policy is accepted", () => {
     renderLogin();
-    const signIn = screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" });
-    expect(signIn.disabled).toBe(true);
+    expect(signInButton().disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(signIn.disabled).toBe(false);
+    expect(signInButton().disabled).toBe(false);
 
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(signIn.disabled).toBe(true);
+    expect(signInButton().disabled).toBe(true);
   });
 
-  it("uses email and password and shows an existing sign-in error", async () => {
+  it("signs in with the email and password", async () => {
     const { login } = renderLogin();
-    vi.mocked(login).mockRejectedValueOnce(new Error("Invalid email or password"));
-    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "reader@example.com" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "reader-password" } });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fillCredentials();
+    fireEvent.click(signInButton());
 
-    await waitFor(() => expect(login).toHaveBeenCalledWith({ email: "reader@example.com", password: "reader-password" }));
+    await waitFor(() => expect(login).toHaveBeenCalledWith({ email: "reader@example.com", password: "password123" }));
+  });
+
+  it("shows why sign-in failed and lets the reader try again", async () => {
+    const { login } = renderLogin();
+    login.mockRejectedValueOnce(new Error("Invalid email or password"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fillCredentials();
+    fireEvent.click(signInButton());
+
     expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password");
-    expect(screen.queryByRole("button", { name: /google|send sign-in link/i })).toBeNull();
+    expect(signInButton().disabled).toBe(false);
   });
 
   it("links to the Privacy Policy", () => {
     renderLogin();
     expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe("/privacy");
+  });
+
+  it("keeps the extension ID on the Privacy Policy link", () => {
+    renderLogin(`/login?extensionId=${"a".repeat(32)}`);
+    expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href"))
+      .toBe(`/privacy?extensionId=${"a".repeat(32)}`);
   });
 
   it("switches between light and dark mode and remembers the choice", () => {
@@ -72,15 +94,15 @@ describe("LoginPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Switch to dark mode" }));
     expect(page.classList.contains("dark")).toBe(true);
     expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeTruthy();
-    expect(localStorage.getItem("quiescent.appearance")).toBe("dark");
+    expect(localStorage.getItem("quiescent-landing-theme")).toBe("dark");
 
     fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
     expect(page.classList.contains("dark")).toBe(false);
-    expect(localStorage.getItem("quiescent.appearance")).toBe("light");
+    expect(localStorage.getItem("quiescent-landing-theme")).toBe("light");
   });
 
   it("opens in dark mode when that was the last choice", () => {
-    localStorage.setItem("quiescent.appearance", "dark");
+    localStorage.setItem("quiescent-landing-theme", "dark");
     const { container } = renderLogin();
     expect(container.querySelector(".signin-page")!.classList.contains("dark")).toBe(true);
   });

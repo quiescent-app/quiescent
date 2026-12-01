@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { useAuth } from "@/auth/useAuth";
 import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
 import { ThemeToggle } from "@/components/custom/ThemeToggle";
-import { useAppearance } from "@/hooks/use-appearance";
+import { usePublicTheme } from "@/components/public/use-public-theme";
 import { AppSidebar } from "./sidebar/AppSidebar";
 import {
   SidebarInset,
@@ -18,7 +18,8 @@ export type RegisterLogoutGuard = (guard: LogoutGuard) => () => void;
 
 export default function AppLayout() {
   const { logout } = useAuth();
-  const { dark, toggle } = useAppearance();
+  const { theme, toggleTheme } = usePublicTheme();
+  const dark = theme === "dark";
   const logoutGuard = useRef<LogoutGuard | null>(null);
   const loggingOut = useRef(false);
   const registerLogoutGuard = useCallback<RegisterLogoutGuard>((guard) => {
@@ -60,7 +61,7 @@ export default function AppLayout() {
           <QuiescentLogo dark={dark} className="workspace-logo size-7 rounded-md" />
           <span>Quiescent</span>
         </Link>
-        <div className="ml-auto"><ThemeToggle dark={dark} onToggle={toggle} /></div>
+        <div className="ml-auto"><ThemeToggle dark={dark} onToggle={toggleTheme} /></div>
       </header>
       <AppSidebar dark={dark} onLogout={handleLogout} />
 
