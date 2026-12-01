@@ -16,7 +16,7 @@ function readableResource(resource: ReaderResource) {
   if (resource.sourceType === "pdf") throw new AppError(HttpStatus.CONFLICT, "PDF upload is not ready");
   const { id, title, sourceDomain, content } = resource;
   if (!content?.trim()) {
-    throw new AppError(HttpStatus.CONFLICT, "This saved item doesn’t have a text copy to read here.", "article_content_not_saved");
+    throw new AppError(HttpStatus.CONFLICT, "This saved item doesn’t have a text copy to read here.");
   }
   return { id, title, sourceDomain, content };
 }

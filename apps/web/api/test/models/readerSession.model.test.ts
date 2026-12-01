@@ -398,8 +398,8 @@ describe("ReaderSessionModel", () => {
     const open = (id: string) => auth(app.post("/reader/sessions")).send({ resourceId: id });
 
     await open(legacy!.id).expect(404);
-    await open(resource.id).expect(409).expect(({ body }) => {
-      expect(body.error.code).toBe("article_content_not_saved");
+    await open(resource.id).expect(409, {
+      error: { message: "This saved item doesn’t have a text copy to read here." },
     });
     await auth(app.post(`/reader/resources/${resource.id}/resume`)).expect(404);
     await auth(app.post("/api/reader/sessions")).send({ resourceId: resource.id }).expect(404);
