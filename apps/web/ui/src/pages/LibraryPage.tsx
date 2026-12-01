@@ -1,9 +1,9 @@
 import { BookOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { apiRequest } from "@/api/apiClient";
 import { LibraryCard } from "@/components/custom/LibraryCard";
 import { Button } from "@/components/ui/button";
+import { listLibraryItems } from "@/service/library.service";
 import type { LibraryItem } from "@/types/library";
 
 type LibraryResult = { items: LibraryItem[] } | { error: true };
@@ -14,7 +14,7 @@ export default function LibraryPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<LibraryItem[]>("library", { signal: controller.signal })
+    listLibraryItems(controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) setResult({ items });
       })
