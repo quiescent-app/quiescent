@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle as neonDrizzle } from "drizzle-orm/neon-http";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -340,5 +340,81 @@ describe("ReaderSessionModel", () => {
     expect(await db.select().from(readerSessions).where(and(eq(readerSessions.resourceId, resource.id), isNull(readerSessions.endedAt)))).toHaveLength(1);
     expect(await db.select().from(readerSessions)).toHaveLength(4);
     expect((await resources.findById(owner, resource.id))?.lastAccessedAt).toEqual(latest?.createdAt);
+  });
+
+  it("returns five per status and continues in either order with microsecond precision and ID ties", async () => {
+    const categories = readerResources.status.enumValues;
+    await db.insert(readerResources).values(categories.flatMap((status, category) =>
+      Array.from({ length: 7 }, (_, index) => ({
+        ...input, userId: owner.userId, status, title: `${status} ${index}`,
+        id: `00000000-0000-4000-8000-${category}${String(index).padStart(11, "0")}`,
+        url: `https://example.com/${status}/${index}`,
+        createdAt: sql`${`2026-10-01T00:00:00.00000${Math.floor(index / 2)}Z`}::timestamptz`,
+      })),
+    ));
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const path = "/reader/library/pages";
+    const get = (query: Record<string, string> = {}) =>
+      app.get(path).query(query).set("Authorization", `Bearer ${token}`);
+    await app.get(path).expect(401);
+
+    for (const sort of ["newest", "oldest"] as const) {
+      const order = sort === "newest" ? [6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6];
+      const { body } = await get(sort === "newest" ? {} : { sort }).expect(200);
+      expect(body.sources).toEqual(["example.com"]);
+      for (const status of categories) {
+        const page = body.pages[status];
+        expect(page).toMatchObject({
+          total: 7, nextCursor: expect.any(String),
+          items: order.slice(0, 5).map((index) => expect.objectContaining({ title: `${status} ${index}`, state: status })),
+        });
+        expect(page.items[0]).not.toHaveProperty("cursorAt");
+        const next = await get({ status, sort, cursor: page.nextCursor }).expect(200);
+        expect(next.body).toEqual({
+          status, total: 7, nextCursor: null,
+          items: order.slice(5).map((index) => expect.objectContaining({ title: `${status} ${index}`, state: status })),
+        });
+      }
+      const cursor = body.pages.reading.nextCursor;
+      await get({ sort, cursor }).expect(400);
+      await get({ sort, status: "finished", cursor }).expect(400);
+      await get({ sort: sort === "newest" ? "oldest" : "newest", status: "reading", cursor }).expect(400);
+      await get({ sort, status: "reading", cursor, source: "example.com" }).expect(400);
+      await get({ sort, status: "reading", cursor, type: "article" }).expect(400);
+    }
+    await get({ status: "reading", cursor: "bad" }).expect(400);
+    await get({ sort: "invalid" }).expect(400);
+  });
+
+  it("filters before pagination, merges legacy copies and scopes results and sources to the owner", async () => {
+    await db.insert(articles).values([
+      ...Array.from({ length: 6 }, (_, index) => ({
+        userId: owner.userId, url: `https://other.example/${index}`, domain: "other.example",
+        title: `Unfiltered ${index}`, createdAt: new Date("2026-11-01"), lastAccessedAt: new Date("2026-11-01"),
+      })),
+      { userId: owner.userId, url: input.url, domain: input.sourceDomain, title: "Saved legacy copy",
+        createdAt: new Date("2026-09-01"), lastAccessedAt: new Date("2026-09-01") },
+      { userId: owner.userId, url: "https://example.com/finished", domain: "example.com", title: "Finished legacy save",
+        readingProgress: 100 },
+      { userId: other.userId, url: "https://private.example/story", domain: "private.example", title: "Private" },
+    ]);
+    const resource = await createResource();
+    const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const get = (query: Record<string, string>) =>
+      app.get("/reader/library/pages").query(query).set("Authorization", `Bearer ${token}`);
+    const filtered = await get({ type: "article", source: "example.com" }).expect(200);
+    expect(filtered.body.sources).toEqual(["Uploaded PDF", "example.com", "other.example"]);
+    expect(filtered.body.pages.not_started).toEqual({
+      items: [expect.objectContaining({ id: resource.id, title: "Saved legacy copy" })], total: 1, nextCursor: null,
+    });
+    expect(filtered.body.pages.finished).toMatchObject({
+      items: [expect.objectContaining({ title: "Finished legacy save" })], total: 1, nextCursor: null,
+    });
+    expect(filtered.body.pages.reading).toEqual({ items: [], total: 0, nextCursor: null });
+    const documents = await get({ type: "pdf" }).expect(200);
+    expect(documents.body.pages.not_started).toMatchObject({ items: [expect.objectContaining({ id: pdf.id })], total: 1 });
   });
 });
