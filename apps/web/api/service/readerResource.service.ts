@@ -63,14 +63,11 @@ export class ReaderResourceService {
     return result;
   }
 
-  async resolveSavedResource(userId: string, url: string, snapshot?: { title: string; content: string }) {
-    if (snapshot) return this.resolveUrl(userId, { url, ...snapshot });
-
+  async findByUrl(userId: string, url: string) {
     const normalized = normalizeReaderUrl(url).toString();
     const existing = await readerResourceModel.findByUrl({ userId }, normalized);
     if (!existing) throw new AppError(HttpStatus.NOT_FOUND, "Saved article not found");
-    requireSavedContent(existing.content);
-    return { resource: existing, created: false };
+    return existing;
   }
 
   async findById(userId: string, id: string) {

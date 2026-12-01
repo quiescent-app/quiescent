@@ -286,37 +286,72 @@ describe("ReaderSessionModel", () => {
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
-  it("resolves owned snapshots idempotently", async () => {
+  it("saves, reads, and looks up owned snapshots without replacing saved text", async () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const otherToken = await createAccessToken(other.userId);
     const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
-    const base = "/api/reader";
+    const base = "/reader/resources";
     const url = "https://example.com/story?edition=1";
     const content = "First paragraph. ".repeat(1500);
-    await db.insert(articles).values({
-      userId: owner.userId, url, title: "Legacy article", domain: "example.com", content,
-    });
 
-    await app.post(`${base}/resources/resolve`).send({ url }).expect(401);
-    await auth(app.post(`${base}/resources/resolve`)).send({ url }).expect(404);
-    await auth(app.post(`${base}/resources/resolve`)).send({ url: (await createResource()).url }).expect(409);
-    await auth(app.post(`${base}/resources/resolve`)).send({ url, content }).expect(400);
-    await auth(app.post(`${base}/resources/resolve`)).send({ url, userId: other.userId }).expect(400);
-    const resolved = await auth(app.post(`${base}/resources/resolve`))
-      .send({ url: `${url}#intro`, title: "Saved article", content }).expect(201);
-    expect(resolved.body).toEqual({
-      id: expect.any(String), title: "Saved article", sourceDomain: "example.com", status: "not_started",
+    await app.post(base).send({ url }).expect(401);
+    await auth(app.post(base)).send({ url, content }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content, userId: other.userId }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content: "a".repeat(512 * 1024) }).expect(413);
+    await auth(app.post("/api/reader/resources/resolve")).send({ url }).expect(404);
+    await auth(app.post(`${base}/resolve`)).send({ url }).expect(404);
+
+    const saved = await auth(app.post(base)).send({ url: `${url}#intro`, title: "Saved article", content })
+      .expect(201).expect("Cache-Control", "no-store");
+    expect(saved.body).toMatchObject({ id: expect.any(String), url, title: "Saved article", sourceDomain: "example.com",
+      status: "not_started", hasContent: true, sourceType: "url" });
+    expect(saved.body).not.toHaveProperty("content");
+    expect(saved.body).not.toHaveProperty("userId");
+    const id = saved.body.id;
+    const read = await auth(app.get(`${base}/${id}`)).expect(200).expect("Cache-Control", "no-store");
+    expect(read.body).toEqual({ ...saved.body, content });
+    await auth(app.get(`${base}/by-url`)).query({ url: `${url}#end` }).expect(200, saved.body);
+    await auth(app.get(`${base}/by-url`)).query({ url }).set("Authorization", `Bearer ${otherToken}`).expect(404);
+    await auth(app.get(`${base}/${id}`), otherToken).expect(404);
+    await auth(app.get(`${base}/by-url`)).query({ url: "file:///example" }).expect(400);
+    await auth(app.get(`${base}/bad-id`)).expect(400);
+    await auth(app.post(base)).send({ url, title: "Replacement", content: "Replacement text." }).expect(200, saved.body);
+  });
+
+  it("fills in missing text and deletes the owned resource and checkpoints from both Library views", async () => {
+    const resource = await createResource();
+    const visit = await open(resource.id);
+    await sessions.updateProgress(owner, visit.id, position, 0);
+    await db.insert(articles).values({
+      userId: owner.userId, url: input.url, title: "Legacy copy", domain: input.sourceDomain, content: "Legacy text",
     });
-    const resourceId = resolved.body.id;
-    expect(await resources.findById(owner, resourceId)).toMatchObject({ url, content });
-    await auth(app.post(`${base}/resources/resolve`))
-      .send({ url, title: "Other title", content: "Replacement text." }).expect(200, resolved.body);
-    await auth(app.post(`${base}/resources/resolve`), otherToken).send({ url }).expect(404);
-    await auth(app.post(`${base}/resources/resolve`)).send({ url }).expect(200, resolved.body);
-    expect(await resources.findById(owner, resourceId)).toMatchObject({ content });
-    expect(resolved.headers["cache-control"]).toBe("no-store");
-    expect(resolved.headers["x-request-id"]).toBeUndefined();
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
+    const path = `/reader/resources/${resource.id}`;
+    const lookup = () => auth(app.get("/reader/resources/by-url")).query({ url: input.url });
+    expect((await lookup().expect(200)).body).toMatchObject({ id: resource.id, hasContent: false });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null });
+    expect((await auth(app.post("/reader/resources"))
+      .send({ url: input.url, title: "New title", content: "Saved text." }).expect(200)).body)
+      .toMatchObject({ id: resource.id, title: input.title, status: "reading", hasContent: true });
+    expect(await sessions.findById(owner, visit.id)).toMatchObject(position);
+    const list = () => auth(app.get("/reader/library"));
+    const pages = () => auth(app.get("/reader/library/pages"));
+    expect((await list().expect(200)).body).toHaveLength(1);
+    expect((await pages().expect(200)).body.pages.reading.total).toBe(1);
+
+    await app.delete(path).expect(401);
+    await app.delete(path).set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
+    await auth(app.delete(path)).expect(204);
+    await auth(app.delete(path)).expect(404);
+    await auth(app.get(path)).expect(404);
+    await lookup().expect(404);
+    expect(await sessions.findById(owner, visit.id)).toBeNull();
+    expect(await db.select().from(articles)).toHaveLength(1);
+    await list().expect(200, []);
+    expect((await pages().expect(200)).body.pages.reading.total).toBe(0);
   });
 
   // PGlite serializes transactions: these are integration checks, not proof of

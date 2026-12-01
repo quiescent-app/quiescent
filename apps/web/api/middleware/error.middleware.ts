@@ -49,7 +49,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, _next) => 
   }
 
   // Database errors on Reader routes can include saved URLs and article text.
-  if (!/^\/api\/reader(?:\/|$)/i.test(req.path)) console.error("Unhandled error:", error);
+  if (!/^\/reader(?:\/|$)/i.test(req.path)) console.error("Unhandled error:", error);
   res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
     error: { message: "Internal server error" },
   });
