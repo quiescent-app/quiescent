@@ -1,4 +1,5 @@
 ﻿import type { AuthStatus } from "../types/auth";
+import type { SaveArticleInput } from "../types/article";
 
 type Session = {
   accessToken: string;
@@ -113,7 +114,7 @@ export async function acceptSession(input: unknown): Promise<AuthStatus> {
   return { authenticated: true, email: value.user.email };
 }
 
-async function articleRequest(method: "GET" | "POST", url: string, article?: { title: string; url: string }): Promise<Response> {
+async function articleRequest(method: "GET" | "POST", url: string, article?: SaveArticleInput): Promise<Response> {
   let session = await readSession();
   if (!session) throw new SessionExpiredError("Sign in to save articles.");
   if (expiresSoon(session.accessToken)) session = await refresh(session);
@@ -141,7 +142,7 @@ export async function checkArticle(url: string): Promise<"saved" | "not-saved"> 
   return "saved";
 }
 
-export async function saveArticle(article: { title: string; url: string }): Promise<"saved" | "already-saved"> {
+export async function saveArticle(article: SaveArticleInput): Promise<"saved" | "already-saved"> {
   const response = await articleRequest("POST", article.url, article);
   if (response.status === 409) return "already-saved";
   if (!response.ok) throw new Error(await errorMessage(response));
