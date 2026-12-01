@@ -1,4 +1,3 @@
-import { BookOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LibraryCard } from "@/components/custom/LibraryCard";
@@ -24,7 +23,8 @@ function LibraryBoard({ items }: { items: LibraryItem[] }) {
   ).sort((a, b) => filters.sort === "oldest"
     ? a.createdAt.localeCompare(b.createdAt)
     : b.createdAt.localeCompare(a.createdAt));
-  const filtered = filters.type || filters.source || filters.sort !== defaultFilters.sort;
+  const filtered = Boolean(filters.type || filters.source);
+  const canClearFilters = filtered || filters.sort !== defaultFilters.sort;
 
   return (
     <>
@@ -51,28 +51,26 @@ function LibraryBoard({ items }: { items: LibraryItem[] }) {
             {sources.map((source) => <option key={source}>{source}</option>)}
           </select>
         </label>
-        {filtered && <button type="button" onClick={() => setFilters(defaultFilters)}>Clear filters</button>}
+        {canClearFilters && <button type="button" onClick={() => setFilters(defaultFilters)}>Clear filters</button>}
       </div>
-      {visible.length === 0 ? <p role="status" className="mt-6 text-library-muted-foreground">No items match these filters.</p> : (
-        <div className="grid items-start gap-3 @[43rem]:grid-cols-2 @[54rem]:grid-cols-3">
-          {lanes.map(({ state, title, empty }) => {
-            const entries = visible.filter((item) => item.state === state);
-            return (
-              <section className="library-lane" data-state={state} key={state} aria-labelledby={`library-${state}`}>
-                <header>
-                  <h2 id={`library-${state}`}>{title}</h2>
-                  <span aria-label={`${entries.length} items`}>{entries.length}</span>
-                </header>
-                {entries.length ? (
-                  <ul className="grid gap-2.5">
-                    {entries.map((item) => <li key={item.id} className="min-w-0"><LibraryCard item={item} /></li>)}
-                  </ul>
-                ) : <p className="px-1 py-3 text-sm leading-5 text-library-muted-foreground">{filtered ? "No matching items." : empty}</p>}
-              </section>
-            );
-          })}
-        </div>
-      )}
+      <div className="grid items-start gap-3 @[43rem]:grid-cols-2 @[54rem]:grid-cols-3">
+        {lanes.map(({ state, title, empty }) => {
+          const entries = visible.filter((item) => item.state === state);
+          return (
+            <section className="library-lane" data-state={state} key={state} aria-labelledby={`library-${state}`}>
+              <header>
+                <h2 id={`library-${state}`}>{title}</h2>
+                <span aria-label={`${entries.length} items`}>{entries.length}</span>
+              </header>
+              {entries.length ? (
+                <ul className="grid gap-2.5">
+                  {entries.map((item) => <li key={item.id} className="min-w-0"><LibraryCard item={item} /></li>)}
+                </ul>
+              ) : <p className="px-1 py-3 text-sm leading-5 text-library-muted-foreground">{filtered && items.length > 0 ? "No matching items." : empty}</p>}
+            </section>
+          );
+        })}
+      </div>
     </>
   );
 }
@@ -114,16 +112,6 @@ export default function LibraryPage() {
               setResult(null);
               setAttempt((previous) => previous + 1);
             }}>Try again</Button>
-          </div>
-        ) : result.items.length === 0 ? (
-          <div className="flex min-h-80 flex-col items-center justify-center px-6 py-16 text-center">
-            <span className="mb-5 flex size-14 items-center justify-center rounded-xl bg-library-accent">
-              <BookOpen className="size-7 text-library-icon" aria-hidden="true" />
-            </span>
-            <h2 className="font-serif text-2xl font-normal">Your library is empty</h2>
-            <p className="mt-2 max-w-sm text-sm leading-6 text-library-muted-foreground">
-              Articles and PDFs you save will appear here, along with your reading progress.
-            </p>
           </div>
         ) : (
           <LibraryBoard items={result.items} />
