@@ -6,7 +6,8 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
   void _next;
 
   if (error instanceof AppError) {
-    res.status(error.statusCode).json({ error: { message: error.message } });
+    const { message, code } = error;
+    res.status(error.statusCode).json({ error: { message, ...(code === undefined ? {} : { code }) } });
     return;
   }
 
@@ -47,7 +48,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
     return;
   }
 
-  console.error("Unhandled error:", error);
+  if (!res.locals.readerRequestId) console.error("Unhandled error:", error);
   res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
     error: { message: "Internal server error" },
   });

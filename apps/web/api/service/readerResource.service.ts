@@ -2,6 +2,7 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
+import { articleModel } from "../model/article.model.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
 
@@ -10,20 +11,30 @@ export interface CreateReaderResourceRequest {
   title: string;
 }
 
+function normalizeReaderUrl(value: string): URL {
+  try {
+    if (typeof value !== "string") throw new Error("Invalid URL");
+    const url = new URL(value);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
+      throw new Error("Invalid URL");
+    }
+    url.hash = "";
+    return url;
+  } catch {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Resource URL must be a valid HTTP or HTTPS URL without credentials");
+  }
+}
+
+export function requireSavedContent(content: string | null | undefined): string {
+  if (!content?.trim()) {
+    throw new AppError(HttpStatus.CONFLICT, "This saved item doesn’t have a text copy to read here.", "article_content_not_saved");
+  }
+  return content;
+}
+
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
-    let url: URL;
-    try {
-      if (typeof input.url !== "string") throw new Error("Invalid URL");
-      url = new URL(input.url);
-      if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
-        throw new Error("Invalid URL");
-      }
-      url.hash = "";
-    } catch {
-      throw new AppError(HttpStatus.BAD_REQUEST, "Resource URL must be a valid HTTP or HTTPS URL without credentials");
-    }
-
+    const url = normalizeReaderUrl(input.url);
     if (typeof input.title !== "string" || !input.title.trim()) {
       throw new AppError(HttpStatus.BAD_REQUEST, "Resource title must not be empty");
     }
@@ -42,6 +53,29 @@ export class ReaderResourceService {
       }
       throw error;
     }
+  }
+
+  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string }) {
+    const url = normalizeReaderUrl(input.url);
+    const result = await readerResourceModel.resolveUrl({ userId }, {
+      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
+    });
+    if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
+    return result;
+  }
+
+  async resolveSavedResource(userId: string, url: string, snapshot?: { title: string; content: string }) {
+    if (snapshot) return this.resolveUrl(userId, { url, ...snapshot });
+
+    const normalized = normalizeReaderUrl(url).toString();
+    const existing = await readerResourceModel.findByUrl({ userId }, normalized);
+    if (existing?.content?.trim()) return { resource: existing, created: false };
+    const article = await articleModel.findByUrl(normalized, userId);
+    const title = existing?.title ?? article?.title;
+    if (!title) throw new AppError(HttpStatus.NOT_FOUND, "Saved article not found");
+    return this.resolveUrl(userId, {
+      url: normalized, title, content: requireSavedContent(article?.content),
+    });
   }
 
   async findById(userId: string, id: string) {

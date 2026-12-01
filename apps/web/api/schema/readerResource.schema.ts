@@ -14,6 +14,7 @@ export const readerResources = pgTable("reader_resources", {
   pdfObjectReference: text("pdf_object_reference"),
   title: text("title").notNull(),
   sourceDomain: text("source_domain"),
+  content: text("content"),
   status: text("status", { enum: ["not_started", "reading", "finished"] }).default("not_started").notNull(),
   lastAccessedAt: date("last_accessed_at"),
   createdAt: date("created_at").defaultNow().notNull(),

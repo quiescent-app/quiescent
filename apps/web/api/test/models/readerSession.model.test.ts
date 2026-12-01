@@ -76,6 +76,7 @@ describe("ReaderSessionModel", () => {
   afterEach(async () => {
     if (client) await client.close();
     state.current = undefined;
+    vi.restoreAllMocks();
   });
 
   it("should save progress, status, failure code, and modification time for an open session", async () => {
@@ -283,6 +284,40 @@ describe("ReaderSessionModel", () => {
     await resources.delete(owner, resource.id);
     await save(reopened.id, update).expect(404);
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
+  });
+
+  it("resolves owned snapshots idempotently and logs only request status", async () => {
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
+    const base = "/api/reader";
+    const url = "https://example.com/story?token=private";
+    const content = "First paragraph. ".repeat(1500);
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    await app.post(`${base}/resources/resolve`).send({ url }).expect(401);
+    await auth(app.post(`${base}/resources/resolve`)).send({ url, content }).expect(400);
+    await auth(app.post(`${base}/resources/resolve`)).send({ url, userId: other.userId }).expect(400);
+    const resolved = await auth(app.post(`${base}/resources/resolve`))
+      .send({ url: `${url}#intro`, title: "Saved article", content }).expect(201);
+    expect(resolved.body).toEqual({
+      id: expect.any(String), title: "Saved article", sourceDomain: "example.com", status: "not_started",
+    });
+    const resourceId = resolved.body.id;
+    expect(await resources.findById(owner, resourceId)).toMatchObject({ url, content });
+    await auth(app.post(`${base}/resources/resolve`))
+      .send({ url, title: "Other title", content: "Replacement text." }).expect(200, resolved.body);
+    await auth(app.post(`${base}/resources/resolve`), otherToken).send({ url }).expect(404);
+    await auth(app.post(`${base}/resources/resolve`)).send({ url }).expect(200, resolved.body);
+    expect(await resources.findById(owner, resourceId)).toMatchObject({ content });
+    expect(resolved.headers["cache-control"]).toBe("no-store");
+    const requestId = resolved.headers["x-request-id"];
+    expect(requestId).toMatch(/^[\da-f-]{36}$/);
+    const entry = log.mock.calls.map(([line]) => JSON.parse(line)).find((log) => log.requestId === requestId);
+    expect(entry).toEqual({ event: "reader.request", requestId, method: "POST", status: 201, durationMs: expect.any(Number) });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("token=private");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("First paragraph");
   });
 
   // PGlite serializes transactions: these are integration checks, not proof of
