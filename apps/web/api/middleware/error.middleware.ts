@@ -6,8 +6,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, _next) => 
   void _next;
 
   if (error instanceof AppError) {
-    const { message, code } = error;
-    res.status(error.statusCode).json({ error: { message, ...(code === undefined ? {} : { code }) } });
+    res.status(error.statusCode).json({ error: { message: error.message } });
     return;
   }
 

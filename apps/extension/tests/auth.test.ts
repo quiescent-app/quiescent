@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let stored: Record<string, unknown>;
 const fetchMock = vi.fn();
@@ -25,9 +25,9 @@ describe("extension handoff", () => {
     expect(await auth.getAuthStatus()).toEqual({ authenticated: true, email: "reader@example.com" });
     expect(stored.authSession).toEqual({ accessToken: token, email: "reader@example.com" });
     fetchMock.mockResolvedValue({ ok: true, status: 201 });
-    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story" })).toBe("saved");
+    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
     expect(fetchMock.mock.calls[0]?.[1]?.headers.Authorization).toBe(`Bearer ${token}`);
-    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ title: "Story", url: "https://example.com/story" }));
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" }));
   });
 
   it("rejects malformed handoff data", async () => {
@@ -53,7 +53,7 @@ describe("extension handoff", () => {
     const auth = await import("../src/background/auth");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
     fetchMock.mockResolvedValue({ ok: false, status: 409 });
-    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story" })).toBe("already-saved");
+    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("already-saved");
   });
 
   it("requires sign in when no session is available", async () => {
@@ -61,7 +61,7 @@ describe("extension handoff", () => {
     expect(await auth.getAuthStatus()).toEqual({ authenticated: false });
     await expect(auth.checkArticle("https://example.com/story"))
       .rejects.toBeInstanceOf(auth.SessionExpiredError);
-    await expect(auth.saveArticle({ title: "Story", url: "https://example.com/story" }))
+    await expect(auth.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" }))
       .rejects.toBeInstanceOf(auth.SessionExpiredError);
   });
 
@@ -75,7 +75,7 @@ describe("extension handoff", () => {
       json: async () => ({ accessToken: token, user: { email: "reader@example.com" } }),
     }).mockResolvedValueOnce({ ok: true, status: 201 });
 
-    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story" })).toBe("saved");
+    expect(await auth.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
 
     expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/auth/extension-refresh");
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({ method: "POST", credentials: "include" });

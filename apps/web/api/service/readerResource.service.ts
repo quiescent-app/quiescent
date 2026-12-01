@@ -24,13 +24,6 @@ function normalizeReaderUrl(value: string): URL {
   }
 }
 
-export function requireSavedContent(content: string | null | undefined): string {
-  if (!content?.trim()) {
-    throw new AppError(HttpStatus.CONFLICT, "This saved item doesn’t have a text copy to read here.", "article_content_not_saved");
-  }
-  return content;
-}
-
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
     const url = normalizeReaderUrl(input.url);
