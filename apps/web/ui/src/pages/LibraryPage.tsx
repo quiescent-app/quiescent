@@ -9,9 +9,9 @@ import type { LibraryItem } from "@/types/library";
 type LibraryResult = { items: LibraryItem[] } | { error: true };
 
 const lanes = [
-  { state: "reading", title: "Reading" },
-  { state: "not_started", title: "Read Later" },
-  { state: "finished", title: "Finished" },
+  { state: "reading", title: "Reading", empty: "Nothing in progress. Open something from Read Later to start." },
+  { state: "not_started", title: "Read Later", empty: "Nothing saved for later. Save an article to add it here." },
+  { state: "finished", title: "Finished", empty: "Nothing finished yet. Finished articles will appear here." },
 ] as const;
 
 const defaultFilters = { sort: "newest", type: "", source: "" };
@@ -55,7 +55,7 @@ function LibraryBoard({ items }: { items: LibraryItem[] }) {
       </div>
       {visible.length === 0 ? <p role="status" className="mt-6 text-library-muted-foreground">No items match these filters.</p> : (
         <div className="grid items-start gap-3 @[43rem]:grid-cols-2 @[54rem]:grid-cols-3">
-          {lanes.map(({ state, title }) => {
+          {lanes.map(({ state, title, empty }) => {
             const entries = visible.filter((item) => item.state === state);
             return (
               <section className="library-lane" data-state={state} key={state} aria-labelledby={`library-${state}`}>
@@ -67,7 +67,7 @@ function LibraryBoard({ items }: { items: LibraryItem[] }) {
                   <ul className="grid gap-2.5">
                     {entries.map((item) => <li key={item.id} className="min-w-0"><LibraryCard item={item} /></li>)}
                   </ul>
-                ) : <p className="px-1 pb-1 text-sm text-library-muted-foreground">No items</p>}
+                ) : <p className="px-1 py-3 text-sm leading-5 text-library-muted-foreground">{filtered ? "No matching items." : empty}</p>}
               </section>
             );
           })}

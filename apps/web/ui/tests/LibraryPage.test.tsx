@@ -33,6 +33,7 @@ it("shows the reading state, saved progress, and last opened time", async () => 
   expect(within(screen.getByRole("region", { name: "Read Later" })).getByText("Waiting for upload")).toBeVisible();
   expect(screen.getByText("Last opened").querySelector("time")).toHaveAttribute("datetime", article.lastOpenedAt);
   expect(screen.getByText("PDF unavailable")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Finished" })).getByText("Nothing finished yet. Finished articles will appear here.")).toBeVisible();
   expect(apiRequest).toHaveBeenCalledWith("reader/library", { signal: expect.any(AbortSignal) });
 });
 
