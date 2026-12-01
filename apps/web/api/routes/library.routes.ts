@@ -7,4 +7,3 @@ export const libraryRouter = Router();
 
 libraryRouter.use(requireAuth());
 libraryRouter.get("/", libraryController.listLibrary);
-libraryRouter.get("/pages", libraryController.pageLibrary);
