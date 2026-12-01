@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { previewFromTab } from "../src/popup/article";
+import { previewFromTab } from "../../src/popup/article";
 
 describe("previewFromTab", () => {
   // A URL fragment points to a location within a page, not to a different article.

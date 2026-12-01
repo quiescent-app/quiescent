@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../src/popup/App";
+import App from "../../src/popup/App";
 
 const sendMessage = vi.fn();
 const query = vi.fn();
