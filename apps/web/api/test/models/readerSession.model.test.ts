@@ -271,7 +271,7 @@ describe("ReaderSessionModel", () => {
     expect(reopened.id).not.toBe(recovered.id);
     await save(recovered.id, { ...update, progress: 10 }).expect(400);
 
-    const path = "/reader/library";
+    const path = "/library";
     await request(app).get(path).expect(401);
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
     expect(library).toHaveLength(2);
