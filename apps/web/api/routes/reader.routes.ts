@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 
+import { readerController } from "../controller/reader.controller.js";
 import { resolveReaderResource } from "../controller/readerResource.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 
@@ -23,3 +24,7 @@ export const readerRequestLogging: RequestHandler = (req, res, next) => {
 export const readerRouter = Router();
 readerRouter.use(requireAuth());
 readerRouter.post("/resources/resolve", resolveReaderResource);
+readerRouter.post("/sessions", readerController.open);
+readerRouter.get("/sessions/:id", readerController.get);
+readerRouter.patch("/sessions/:id/progress", readerController.saveProgress);
+readerRouter.delete("/sessions/:id", readerController.close);

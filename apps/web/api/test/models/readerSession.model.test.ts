@@ -320,6 +320,58 @@ describe("ReaderSessionModel", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("First paragraph");
   });
 
+  it("opens an owned Reader resource, saves a checkpoint, and closes the reading session", async () => {
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
+    const base = "/api/reader";
+    const content = "First paragraph.\n\n<script>Text, never markup.</script>";
+    const { id: resourceId } = await resources.create(owner, { ...input, title: "Saved article", content });
+    await auth(app.post(`${base}/sessions`), otherToken).send({ resourceId }).expect(404);
+
+    const opened = await auth(app.post(`${base}/sessions`)).send({ resourceId }).expect(200);
+    expect(opened.body.resource).toEqual({ id: resourceId, title: "Saved article", sourceDomain: "example.com", content });
+
+    const path = `${base}/sessions/${opened.body.id}`;
+    await app.get(path).expect(401);
+    await auth(app.get(`${base}/sessions/invalid`)).expect(400);
+    await auth(app.get(path), otherToken).expect(404);
+    await auth(app.patch(`${path}/progress`), otherToken).send({ progress: 50, scrollOffset: 160, revision: 0 }).expect(404);
+    await auth(app.delete(path), otherToken).expect(404);
+    await auth(app.get(path)).expect(200, opened.body);
+    await auth(app.patch(`${path}/progress`)).send({ progress: 101, scrollOffset: 160, revision: 0 }).expect(400);
+    const saved = await auth(app.patch(`${path}/progress`)).send({ progress: 50, scrollOffset: 160, revision: 0 }).expect(200);
+    expect(saved.body).toMatchObject({ progress: 50, scrollOffset: 160, revision: 1 });
+    await auth(app.patch(`${path}/progress`)).send({ progress: 60, scrollOffset: 160, revision: 0 }).expect(409);
+    await auth(app.delete(path)).expect(204);
+    await auth(app.delete(path)).expect(204);
+    await auth(app.patch(`${path}/progress`)).send({ progress: 60, scrollOffset: 200, revision: 1 }).expect(400);
+    const resumed = await auth(app.post(`${base}/sessions`)).send({ resourceId }).expect(200);
+    expect(resumed.body).toMatchObject({ progress: 50, scrollOffset: 160 });
+    expect(resumed.body.id).not.toBe(opened.body.id);
+  });
+
+  it("imports a legacy article with saved text and reports URL-only saves", async () => {
+    const [legacy, metadataOnly] = await db.insert(articles).values([
+      { userId: owner.userId, url: input.url, title: "Legacy article", domain: input.sourceDomain,
+        content: "Saved legacy text", readingProgress: 24 },
+      { userId: owner.userId, url: "https://example.com/metadata", title: "Metadata", domain: input.sourceDomain },
+    ]).returning();
+    const resource = await createResource();
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const open = (id: string) => app.post("/api/reader/sessions")
+      .set("Authorization", `Bearer ${token}`).send({ resourceId: id });
+
+    const first = await open(legacy!.id).expect(200);
+    expect(first.body).toMatchObject({ resourceId: resource.id, progress: 24, resource: { id: resource.id, content: "Saved legacy text" } });
+    expect((await open(resource.id).expect(200)).body).toEqual(first.body);
+    await open(metadataOnly!.id).expect(409).expect(({ body }) => {
+      expect(body.error.code).toBe("article_content_not_saved");
+    });
+  });
+
   // PGlite serializes transactions: these are integration checks, not proof of
   // production PostgreSQL concurrency safety across independent connections.
   it.each([false, true])("should preserve progress and allow only one ongoing session when requests overlap (progress first: %s)", async (progressFirst) => {
