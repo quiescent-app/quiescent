@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 
 import { database } from "../db/client.js";
 import { articles } from "../schema/article.schema.js";
-import { readerResources } from "../schema/readerResource.schema.js";
+import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 import { readerSessions } from "../schema/readerSession.schema.js";
 import type { ReaderOwner } from "./readerResource.model.js";
 
@@ -34,9 +34,9 @@ export async function listLibraryItems({ userId }: ReaderOwner) {
     createdAt: savedAt.mapWith(articles.createdAt),
     lastOpenedAt: lastOpened.mapWith(articles.lastAccessedAt),
     readingProgress: progress,
-    state: sql<"not_started" | "reading" | "finished">`case
+    state: sql<ReaderResource["status"]>`case
       when ${resources.status} = 'finished' or ${progress} = 100 then 'finished'
-      when ${lastOpened} is not null or ${progress} > 0 then 'reading'
+      when ${resources.status} = 'reading' or ${lastOpened} is not null or ${progress} > 0 then 'reading'
       else 'not_started' end`,
   }).from(resources)
     .fullJoin(savedArticles, eq(resources.url, savedArticles.url))

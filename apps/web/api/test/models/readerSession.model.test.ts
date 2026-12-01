@@ -239,6 +239,8 @@ describe("ReaderSessionModel", () => {
 
   it("resumes saved checkpoints, rejects stale writes, and isolates Library data", async () => {
     const resource = await createResource();
+    const reading = await resources.create(owner, { ...input, url: "https://example.com/reading" });
+    await resources.setStatus(owner, reading.id, "reading");
     const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
     await db.insert(articles).values([
       { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
@@ -274,10 +276,11 @@ describe("ReaderSessionModel", () => {
     const path = "/reader/library";
     await request(app).get(path).expect(401);
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
-    expect(library).toHaveLength(3);
+    expect(library).toHaveLength(4);
     expect(library[0]).toEqual({ id: resource.id, title: "Extension article", domain: input.sourceDomain, type: "article",
       state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
+    expect(library).toContainEqual(expect.objectContaining({ id: reading.id, state: "reading", readingProgress: 0, lastOpenedAt: null }));
     await request(app).post(`/reader/resources/${resource.id}/resume`)
       .set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
     await authenticate(request(app).post(`/reader/resources/${pdf.id}/resume`)).expect(409, { error: { message: "PDF upload is not ready" } });
