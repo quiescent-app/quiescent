@@ -1,24 +1,32 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "cn";
 import { useAuth } from "@/auth/useAuth";
 
 import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
 import { ThemeToggle } from "@/components/custom/ThemeToggle";
-import { useAppearance } from "@/hooks/use-appearance";
+import { usePublicTheme } from "@/components/public/use-public-theme";
 
 export default function PrivacyPage() {
   const navigate = useNavigate();
+  const { search, state } = useLocation();
   const { status } = useAuth();
-  const { dark, toggle } = useAppearance();
+  const { theme, toggleTheme } = usePublicTheme();
+  const dark = theme === "dark";
 
   const signedIn = status === "authenticated";
+
+  function handleSignIn() {
+    if (signedIn) navigate("/library");
+    // Hand back ?extensionId and the return-to state the login page passed in
+    else navigate({ pathname: "/login", search }, { state });
+  }
 
   return (
     <main className={cn("q-theme privacy-shell", dark && "dark")}>
       <div className="auth-brand" aria-label="Quiescent">
         <QuiescentLogo className="auth-brand-mark" dark={dark} />
         <span>Quiescent</span>
-        <ThemeToggle dark={dark} onToggle={toggle} />
+        <ThemeToggle dark={dark} onToggle={toggleTheme} />
       </div>
 
       <div className="privacy-panel">
@@ -112,7 +120,7 @@ export default function PrivacyPage() {
 
         <hr className="privacy-divider" />
 
-        <button className="privacy-signin" onClick={() => navigate(signedIn ? "/library" : "/login")} type="button">
+        <button className="privacy-signin" onClick={handleSignIn} type="button">
           {signedIn? "Back to library" : "Sign in"}
         </button>
       </div>

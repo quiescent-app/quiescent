@@ -1,30 +1,19 @@
-import { randomUUID } from "node:crypto";
-import { Router, type RequestHandler } from "express";
+import { Router } from "express";
 
-import { readerController } from "../controller/reader.controller.js";
-import { resolveReaderResource } from "../controller/readerResource.controller.js";
+import { libraryController } from "../controller/library.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
-
-export const readerRequestLogging: RequestHandler = (req, res, next) => {
-  const requestId = randomUUID();
-  res.locals.readerRequestId = requestId;
-  res.setHeader("X-Request-Id", requestId);
-  res.setHeader("Cache-Control", "no-store");
-  res.append("Access-Control-Expose-Headers", "X-Request-Id");
-  const started = performance.now();
-  res.once("finish", () => {
-    console.info(JSON.stringify({
-      event: "reader.request", requestId, method: req.method, status: res.statusCode,
-      durationMs: Math.round(performance.now() - started),
-    }));
-  });
-  next();
-};
+import { readerResourceRouter } from "./readerResource.routes.js";
+import { readerSessionRouter } from "./readerSession.routes.js";
 
 export const readerRouter = Router();
+
+readerRouter.use(["/resources", "/sessions"], (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 readerRouter.use(requireAuth());
-readerRouter.post("/resources/resolve", resolveReaderResource);
-readerRouter.post("/sessions", readerController.open);
-readerRouter.get("/sessions/:id", readerController.get);
-readerRouter.patch("/sessions/:id/progress", readerController.saveProgress);
-readerRouter.delete("/sessions/:id", readerController.close);
+
+readerRouter.get("/library", libraryController.listLibrary);
+readerRouter.get("/library/pages", libraryController.pageLibrary);
+readerRouter.use("/resources", readerResourceRouter);
+readerRouter.use("/sessions", readerSessionRouter);

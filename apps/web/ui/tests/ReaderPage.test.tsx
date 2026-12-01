@@ -58,7 +58,7 @@ it("restores the saved offset and automatically saves the latest scroll position
   expect(screen.getByText("<script>Plain text</script>")).toBeVisible();
   expect(document.querySelector("article script")).toBeNull();
   expect(scrollTo).toHaveBeenCalledWith(0, 150);
-  expect(apiRequest).toHaveBeenCalledWith("api/reader/sessions", expect.objectContaining({
+  expect(apiRequest).toHaveBeenCalledWith("reader/sessions", expect.objectContaining({
     method: "POST", body: JSON.stringify({ resourceId: "resource" }),
   }));
   expect(screen.queryByRole("button", { name: "Save position" })).toBeNull();
@@ -70,7 +70,7 @@ it("restores the saved offset and automatically saves the latest scroll position
   expect(apiRequest).toHaveBeenCalledTimes(1);
   await act(() => vi.advanceTimersByTimeAsync(750));
   expect(screen.getByText("36% saved")).toBeVisible();
-  expect(apiRequest).toHaveBeenCalledWith("api/reader/sessions/session/progress", expect.objectContaining({
+  expect(apiRequest).toHaveBeenCalledWith("reader/sessions/session/progress", expect.objectContaining({
     method: "PATCH", body: JSON.stringify({ progress: 36, scrollOffset: 360, revision: 2 }),
   }));
 });
@@ -96,7 +96,7 @@ it("flushes the latest pending position on exit using the revision returned by a
 
   await act(async () => { resolve(firstSave); });
   expect(apiRequest).toHaveBeenCalledTimes(3);
-  expect(apiRequest).toHaveBeenLastCalledWith("api/reader/sessions/session/progress", expect.objectContaining({
+  expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
     method: "PATCH", keepalive: true, body: JSON.stringify({ progress: 68, scrollOffset: 680, revision: 3 }),
   }));
 });
@@ -113,7 +113,7 @@ it("flushes a pending scroll immediately when the tab is hidden", async () => {
   scroll(0);
   await act(async () => { fireEvent(document, new Event("visibilitychange")); });
   expect(screen.getByText("0% saved")).toBeVisible();
-  expect(apiRequest).toHaveBeenLastCalledWith("api/reader/sessions/session/progress", expect.objectContaining({
+  expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
     method: "PATCH", keepalive: true, body: JSON.stringify({ progress: 0, scrollOffset: 0, revision: 2 }),
   }));
 });

@@ -49,7 +49,7 @@ function SavedArticle({ session }: { session: SavedReadingSession }) {
 
       saving = true;
       try {
-        checkpoint = await apiRequest<ReadingCheckpoint>(`api/reader/sessions/${session.id}/progress`, {
+        checkpoint = await apiRequest<ReadingCheckpoint>(`reader/sessions/${session.id}/progress`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...position, revision: checkpoint.revision }),
@@ -141,7 +141,7 @@ function ReaderArticle({ articleId }: { articleId: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<SavedReadingSession>("api/reader/sessions", {
+    apiRequest<SavedReadingSession>("reader/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resourceId: articleId }),
