@@ -28,7 +28,7 @@ describe("ReaderSessionService", () => {
   };
   const session: ReaderSession = {
     id: "00000000-0000-4000-8000-000000000003", userId, resourceId: resource.id,
-    initialProgress: 0, progress: 40, scrollOffset: 100, pageNumber: null,
+    initialProgress: 0, progress: 40, progressRevision: 0, scrollOffset: 100, pageNumber: null,
     status: "active", failureCode: null, endedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
   };
@@ -125,7 +125,7 @@ describe("ReaderSessionService", () => {
     { sourceType: "url", status: "active", progress: 100, scrollOffset: 2_147_483_647, pageNumber: null },
     { sourceType: "url", status: "failed", progress: 20, scrollOffset: null, pageNumber: null },
     { sourceType: "url", status: "completed", progress: 100, scrollOffset: 200, pageNumber: null },
-    { sourceType: "pdf", status: "active", progress: 60, scrollOffset: null, pageNumber: 1 },
+    { sourceType: "pdf", status: "active", progress: 60, scrollOffset: 120, pageNumber: 1 },
     { sourceType: "pdf", status: "active", progress: 70, scrollOffset: null, pageNumber: 2_147_483_647 },
   ] as const)("should save valid $sourceType progress without changing $status status", async ({ sourceType, status, ...input }) => {
     mocks.resources.findById.mockResolvedValue({ ...resource, sourceType,
@@ -137,7 +137,7 @@ describe("ReaderSessionService", () => {
     mocks.sessions.updateProgress.mockResolvedValue(updated);
     await expect(service.updateProgress(userId, session.id, input)).resolves.toBe(updated);
     expect(mocks.resources.findById).toHaveBeenCalledExactlyOnceWith(owner, session.resourceId);
-    expect(mocks.sessions.updateProgress).toHaveBeenCalledExactlyOnceWith(owner, session.id, input);
+    expect(mocks.sessions.updateProgress).toHaveBeenCalledExactlyOnceWith(owner, session.id, input, 0, status);
     expect(mocks.sessions.setStatus).not.toHaveBeenCalled();
   });
 

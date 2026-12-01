@@ -1,41 +1,29 @@
 import { BookOpen } from "lucide-react";
+import { useEffect, useState } from "react";
 
+import { apiRequest } from "@/api/apiClient";
 import { LibraryCard } from "@/components/custom/LibraryCard";
+import { Button } from "@/components/ui/button";
 import type { LibraryItem } from "@/types/library";
 
-// mock data:
-const mockLibraryItems: LibraryItem[] = [
-  {
-    id: "1",
-    title: "The Quiet Math of Compounding",
-    domain: "example.com",
-    type: "article",
-    createdAt: "2026-10-25T12:00:00Z",
-    readingProgress: 34,
-  },
-  {
-    id: "2",
-    title: "The Hidden Cost of Switching",
-    domain: "papers.example.edu",
-    type: "pdf",
-    createdAt: "2026-10-22T12:00:00Z",
-    readingProgress: 20,
-  },
-  {
-    id: "3",
-    title: "The Wealth of Nations",
-    domain: "Uploaded PDF",
-    type: "pdf",
-    createdAt: "2026-10-19T12:00:00Z",
-    readingProgress: 8,
-  },
-];
+type LibraryResult = { items: LibraryItem[] } | { error: true };
 
-export default function LibraryPage({
-  items = mockLibraryItems,
-}: {
-  items?: readonly LibraryItem[];
-}) {
+export default function LibraryPage() {
+  const [result, setResult] = useState<LibraryResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest<LibraryItem[]>("reader/library", { signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) setResult({ items });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ error: true });
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
   return (
     <section
       aria-labelledby="library-title"
@@ -48,7 +36,17 @@ export default function LibraryPage({
           </h1>
         </header>
 
-        {items.length === 0 ? (
+        {result === null ? (
+          <p role="status" className="mt-7 text-sm text-library-muted-foreground">Loading your library…</p>
+        ) : "error" in result ? (
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm">Your library couldn’t be loaded.</p>
+            <Button variant="outline" size="sm" onClick={() => {
+              setResult(null);
+              setAttempt((previous) => previous + 1);
+            }}>Try again</Button>
+          </div>
+        ) : result.items.length === 0 ? (
           <div className="flex min-h-80 flex-col items-center justify-center px-6 py-16 text-center">
             <span className="mb-5 flex size-14 items-center justify-center rounded-xl bg-library-accent">
               <BookOpen className="size-7 text-library-icon" aria-hidden="true" />
@@ -63,7 +61,7 @@ export default function LibraryPage({
             aria-label="Saved reading items"
             className="mt-7 grid grid-cols-1 gap-3 @[600px]:grid-cols-2 @[960px]:grid-cols-3"
           >
-            {items.map((item) => (
+            {result.items.map((item) => (
               <li key={item.id} className="min-w-0">
                 <LibraryCard item={item} />
               </li>
