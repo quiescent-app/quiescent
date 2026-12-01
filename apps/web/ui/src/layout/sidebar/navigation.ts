@@ -1,17 +1,16 @@
-import { BookOpen, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavigationItem {
   label: string;
   path: string;
-  icon: LucideIcon;
+  icon?: LucideIcon;
 }
 
 export const mainNavigation: NavigationItem[] = [
   {
     label: "Library",
     path: "/library",
-    icon: BookOpen,
   },
 ];
 

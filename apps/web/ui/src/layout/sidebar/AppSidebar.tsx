@@ -30,6 +30,7 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
           <SidebarMenuButton
             render={
               <NavLink
+                aria-label={item.label}
                 to={item.path}
                 onClick={() => {
                   if (isMobile) setOpenMobile(false);
@@ -40,8 +41,8 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
             tooltip={item.label}
             className="h-10 rounded-lg px-3 text-sm"
           >
-            <item.icon className="size-4" />
-            <span>{item.label}</span>
+            {item.icon && <item.icon className="size-4" />}
+            <span>{collapsed && !isMobile && !item.icon ? item.label[0] : item.label}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       ))}

@@ -65,6 +65,10 @@
   font: 700 1.5rem/1 var(--workspace-serif);
 }
 
+.workspace:not(.dark) .workspace-logo {
+  filter: url("#workspace-logo-mint");
+}
+
 .workspace-title {
   font-family: var(--workspace-serif, "Cormorant Garamond", Georgia, serif);
   font-weight: 700;
