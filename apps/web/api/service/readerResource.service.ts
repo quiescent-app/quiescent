@@ -93,7 +93,7 @@ export class ReaderResourceService {
 
   async setLibraryStatus(userId: string, id: string, status: unknown) {
     const nextStatus = this.validateStatus(status);
-    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus, true);
+    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus);
     if (!updated) throw new AppError(HttpStatus.NOT_FOUND, "Reader resource not found");
     return updated.status;
   }

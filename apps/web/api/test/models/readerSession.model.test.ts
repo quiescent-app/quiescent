@@ -314,6 +314,8 @@ describe("ReaderSessionModel", () => {
       .set("Authorization", `Bearer ${token}`).expect(200);
     expect(reopened.body).toMatchObject({ progress: 100, scrollOffset: position.scrollOffset });
     expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
+    await sessions.updateProgress(owner, reopened.body.id, { ...position, scrollOffset: 200, progress: 100 }, reopened.body.revision);
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
   });
 
   it("saves, reads, and looks up owned snapshots without replacing saved text", async () => {
