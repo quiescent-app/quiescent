@@ -68,10 +68,10 @@ export class ReaderResourceModel {
    * Returns the updated resource, or null if nothing matches.
    */
   async setStatus(
-    owner: ReaderOwner, id: string, status: ReaderResource["status"], statusManuallySet = false,
+    owner: ReaderOwner, id: string, status: ReaderResource["status"],
   ): Promise<ReaderResource | null> {
     const [resource] = await database.update(readerResources)
-      .set({ status, statusManuallySet, updatedAt: sql`clock_timestamp()` })
+      .set({ status, updatedAt: sql`clock_timestamp()` })
       .where(and(eq(readerResources.id, id), eq(readerResources.userId, owner.userId)))
       .returning();
     return resource ?? null;
