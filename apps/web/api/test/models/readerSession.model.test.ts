@@ -251,19 +251,22 @@ describe("ReaderSessionModel", () => {
     const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
     const resume = () => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(200);
     const first = (await resume()).body;
-    expect(first).toMatchObject({ progress: 0, revision: 0, scrollOffset: null });
+    expect(first).toEqual({
+      id: expect.any(String), resourceId: resource.id, progress: 0, progressRevision: 0,
+      pageNumber: null, scrollOffset: null, status: "active", endedAt: null,
+    });
     expect((await resume()).body.id).toBe(first.id);
     const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
-    const update = { ...position, revision: 0 };
+    const update = { ...position, revision: first.progressRevision };
     const attempts = await Promise.all([save(first.id, update).expect(200), save(first.id, update).expect(200)]);
-    for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, revision: 1 });
+    for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, progressRevision: 1 });
     await save(first.id, { ...update, progress: 10 }).expect(409);
-    expect((await resume()).body).toMatchObject({ ...position, id: first.id, revision: 1 });
+    expect((await resume()).body).toMatchObject({ ...position, id: first.id, progressRevision: 1 });
 
     await sessions.setStatus(owner, first.id, "failed", "expired");
     await save(first.id, { ...update, revision: 1 }).expect(409);
     const recovered = (await resume()).body;
-    expect(recovered).toMatchObject({ ...position, revision: 0, status: "active" });
+    expect(recovered).toMatchObject({ ...position, progressRevision: 0, status: "active" });
     expect(recovered.id).not.toBe(first.id);
     await sessions.end(owner, recovered.id);
     const reopened = (await resume()).body;
@@ -314,7 +317,7 @@ describe("ReaderSessionModel", () => {
       .set("Authorization", `Bearer ${token}`).expect(200);
     expect(reopened.body).toMatchObject({ progress: 100, scrollOffset: position.scrollOffset });
     expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
-    await sessions.updateProgress(owner, reopened.body.id, { ...position, scrollOffset: 200, progress: 100 }, reopened.body.revision);
+    await sessions.updateProgress(owner, reopened.body.id, { ...position, scrollOffset: 200, progress: 100 }, reopened.body.progressRevision);
     expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
   });
 
