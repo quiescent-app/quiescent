@@ -3,20 +3,28 @@ import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 
 export type ReaderOwner = Readonly<{ userId: string }>;
-export type CreateReaderResourceInput = Pick<
-  ReaderResource, "sourceType" | "title" | "url" | "sourceDomain"
->;
 
 /** Saves and retrieves a user's saved articles and PDF resources. */
 export class ReaderResourceModel {
-  /** Saves a resource for this user. The input must already be checked and prepared. */
-  async create(owner: ReaderOwner, input: CreateReaderResourceInput): Promise<ReaderResource> {
-    const [resource] = await database.insert(readerResources).values({
-      userId: owner.userId, sourceType: input.sourceType, title: input.title,
-      url: input.url, sourceDomain: input.sourceDomain,
-    }).returning();
-    if (!resource) throw new Error("Reader resource insert did not return a record");
-    return resource;
+  /** Saves a normalized URL and fills in missing content on an existing resource. */
+  async create(owner: ReaderOwner, input: { url: string; title: string; sourceDomain: string; content: string }) {
+    const [created] = await database.insert(readerResources)
+      .values({ ...input, userId: owner.userId, sourceType: "url" })
+      .onConflictDoNothing({ target: [readerResources.userId, readerResources.url] }).returning();
+    if (created) return { resource: created, created: true };
+
+    const [updated] = await database.update(readerResources).set({ content: input.content, updatedAt: sql`clock_timestamp()` })
+      .where(and(eq(readerResources.userId, owner.userId), eq(readerResources.url, input.url),
+        sql`coalesce(${readerResources.content}, '') !~ '[^[:space:]]'`))
+      .returning();
+    const resource = updated ?? await this.findByUrl(owner, input.url);
+    return resource ? { resource, created: false } : null;
+  }
+
+  async findByUrl(owner: ReaderOwner, url: string): Promise<ReaderResource | null> {
+    const [resource] = await database.select().from(readerResources)
+      .where(and(eq(readerResources.userId, owner.userId), eq(readerResources.url, url))).limit(1);
+    return resource ?? null;
   }
 
   /** Finds this user's resource. Returns null if it does not exist. */

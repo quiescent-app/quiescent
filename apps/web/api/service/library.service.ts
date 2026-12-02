@@ -1,7 +1,8 @@
 import { listLibraryItems } from "../model/library.model.js";
+import type { LibraryFilters } from "../utils/libraryFilters.js";
 
 export const libraryService = {
-  listItems(userId: string) {
-    return listLibraryItems({ userId });
+  listItems(userId: string, filters: LibraryFilters) {
+    return listLibraryItems({ userId }, filters);
   },
 };

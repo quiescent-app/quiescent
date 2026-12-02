@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, exists, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, lt, or, sql } from "drizzle-orm";
 import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 import { readerSessions, type ReaderSession } from "../schema/readerSession.schema.js";
@@ -27,55 +27,41 @@ export class ReaderSessionModel {
   }
 
   /**
-   * Starts a new session using the previous session's progress and reading position.
-   * When reusing an active session, updates only when the resource was last opened.
-   * Otherwise ends the previous open session and records a new visit.
+   * Starts a fresh visit from the latest ended session's checkpoint.
    * The supplied status change applies only when the resource's old status matches.
-   * All changes succeed together or are undone together. Returns null if the resource cannot be opened.
+   * Returns null if a session is already open or the resource cannot be opened.
    */
   async open(
     owner: ReaderOwner, resourceId: string, resourceStatusChange: OpeningResourceStatusChange | null,
-    reuseActive = false,
   ): Promise<ReaderSession | null> {
     const owned = and(eq(readerResources.id, resourceId), eq(readerResources.userId, owner.userId));
     const resourceSessions = and(eq(readerSessions.resourceId, resourceId), eq(readerSessions.userId, owner.userId));
-    const active = and(resourceSessions, isNull(readerSessions.endedAt), eq(readerSessions.status, "active"));
-    const activeSession = database.select({ id: readerSessions.id }).from(readerSessions).where(active);
+    const openSession = database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(resourceSessions, isNull(readerSessions.endedAt)));
     const id = randomUUID();
-    const usable = and(owned, usableSource(), sql`NOT EXISTS (
-      SELECT 1 FROM reader_sessions AS previous
-      WHERE previous.id = (SELECT id FROM reader_sessions
-        WHERE resource_id = ${resourceId} AND user_id = ${owner.userId}
-        ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1)
-      AND ((${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
-        OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL AND previous.page_number IS NULL))
+    const usable = and(owned, usableSource(), sql`NOT ${exists(openSession)}`, sql`NOT (
+      (${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
+      OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL AND previous.page_number IS NULL)
     )`);
-    const readable = and(usable, reuseActive ? sql`NOT ${exists(activeSession)}` : undefined);
-    const selected = reuseActive
-      ? and(active, exists(database.select({ id: readerResources.id }).from(readerResources).where(usable)))
-      : and(resourceSessions, eq(readerSessions.id, id));
-    const openedAt = reuseActive ? sql`clock_timestamp()` : sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
+    const selected = and(resourceSessions, eq(readerSessions.id, id));
+    const openedAt = sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
     const initialProgress = sql`COALESCE(previous.progress, 0)`;
-    const [, , , , inserted] = await database.batch([
+    const [, , , inserted] = await database.batch([
       database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update"),
-      database.update(readerSessions).set({ endedAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
-        .where(and(resourceSessions, isNull(readerSessions.endedAt),
-          exists(database.select({ id: readerResources.id }).from(readerResources).where(readable)))),
       database.execute(sql`WITH visit AS MATERIALIZED (SELECT clock_timestamp() AS opened_at)
         INSERT INTO ${readerSessions}
           (id, user_id, resource_id, initial_progress, progress,
-           scroll_offset, page_number, status, failure_code, created_at, updated_at)
+           scroll_offset, page_number, created_at, updated_at)
         SELECT ${id}::uuid, ${readerResources.userId}, ${readerResources.id},
           ${initialProgress}, ${initialProgress},
           previous.scroll_offset, previous.page_number,
-          ${reuseActive ? sql`'active'` : sql`COALESCE(previous.status, 'active')`},
-          ${reuseActive ? sql`NULL` : sql`previous.failure_code`},
           visit.opened_at, visit.opened_at
         FROM ${readerResources} CROSS JOIN visit
-        LEFT JOIN LATERAL (SELECT * FROM reader_sessions
-          WHERE resource_id = ${readerResources.id} AND user_id = ${owner.userId}
+        LEFT JOIN LATERAL (SELECT progress, scroll_offset, page_number FROM reader_sessions
+          WHERE resource_id = ${readerResources.id} AND user_id = ${owner.userId} AND ended_at IS NOT NULL
           ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1) AS previous ON true
-        WHERE ${readable}`),
+        WHERE ${usable}
+        ON CONFLICT (resource_id) WHERE ended_at IS NULL DO NOTHING`),
       database.update(readerResources).set({
         ...(resourceStatusChange ? {
           status: sql`CASE WHEN ${readerResources.status} = ${resourceStatusChange.from}
@@ -104,27 +90,52 @@ export class ReaderSessionModel {
   }
 
   /**
-   * Saves a changed position only while the caller's revision is current.
-   * Returns null when the position is unchanged or the session has changed.
+   * Saves a checkpoint and optionally ends the visit in the same update.
+   * Returns null for a stale write or an unchanged checkpoint on an open visit.
    */
   async updateProgress(
     owner: ReaderOwner, id: string, input: ReaderProgressInput,
-    expectedRevision: number, expectedStatus?: ReaderSession["status"],
+    expectedRevision: number, expectedStatus?: ReaderSession["status"], end = false,
   ): Promise<ReaderSession | null> {
     const samePosition = sql`(${readerSessions.progress}, ${readerSessions.scrollOffset}, ${readerSessions.pageNumber})
       IS NOT DISTINCT FROM (${input.progress}::integer, ${input.scrollOffset}::integer, ${input.pageNumber}::integer)`;
-    const [updated] = await database.update(readerSessions).set({
+    const ownedSession = and(eq(readerSessions.id, id), eq(readerSessions.userId, owner.userId));
+    const writeCheckpoint = database.update(readerSessions).set({
       progress: input.progress,
       scrollOffset: input.scrollOffset, pageNumber: input.pageNumber,
       progressRevision: sql`${readerSessions.progressRevision} + 1`,
+      endedAt: end ? sql`clock_timestamp()` : undefined,
       updatedAt: sql`clock_timestamp()`,
     }).where(and(
-      eq(readerSessions.id, id), eq(readerSessions.userId, owner.userId), isNull(readerSessions.endedAt),
-      eq(readerSessions.progressRevision, expectedRevision), sql`NOT ${samePosition}`,
+      ownedSession, isNull(readerSessions.endedAt),
+      // A keepalive exit can race with the client's one in-flight autosave.
+      or(eq(readerSessions.progressRevision, expectedRevision),
+        end ? sql`${readerSessions.progressRevision} - ${expectedRevision} = 1` : undefined),
+      end ? undefined : sql`NOT ${samePosition}`,
       expectedStatus === undefined ? undefined : eq(readerSessions.status, expectedStatus),
       sql`(${readerSessions.status} <> 'completed' OR ${input.progress} = 100)`,
     )).returning();
-    return updated ?? null;
+    if (input.progress !== 100) return (await writeCheckpoint)[0] ?? null;
+
+    const saved = database.$with("saved_checkpoint").as(writeCheckpoint);
+    // Data-modifying CTEs share a snapshot, so this sees progress before the write.
+    const previouslyIncomplete = database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(ownedSession, lt(readerSessions.progress, 100)));
+    const finished = database.$with("finished_resource").as(database.update(readerResources)
+      .set({ status: "finished", updatedAt: sql`clock_timestamp()` })
+      .where(and(
+        eq(readerResources.userId, owner.userId),
+        eq(readerResources.status, "reading"),
+        exists(database.select({ id: saved.id }).from(saved).where(eq(saved.resourceId, readerResources.id))),
+        exists(previouslyIncomplete),
+      )).returning({ id: readerResources.id }));
+    // Lock the resource first, matching the lock order used when opening a session.
+    const sessionForResource = database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(ownedSession, eq(readerSessions.resourceId, readerResources.id)));
+    const resource = database.select({ id: readerResources.id }).from(readerResources)
+      .where(and(eq(readerResources.userId, owner.userId), exists(sessionForResource))).for("update");
+    const [, updated] = await database.batch([resource, database.with(saved, finished).select().from(saved)]);
+    return updated[0] ?? null;
   }
 
   /**
