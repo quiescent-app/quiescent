@@ -25,7 +25,7 @@ function normalizeReaderUrl(value: string): URL {
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
     const url = normalizeReaderUrl(input.url);
-    const result = await readerResourceModel.resolveUrl({ userId }, {
+    const result = await readerResourceModel.create({ userId }, {
       url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
     });
     if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");

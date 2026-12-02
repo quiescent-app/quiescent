@@ -6,7 +6,7 @@ import type { ReaderResource } from "../../schema/readerResource.schema.js";
 
 const mocks = vi.hoisted(() => ({
   readerResourceModel: {
-    resolveUrl: vi.fn(),
+    create: vi.fn(),
     findById: vi.fn(),
     list: vi.fn(),
     delete: vi.fn(),
@@ -31,7 +31,7 @@ describe("ReaderResourceService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     service = new ReaderResourceService();
-    mocks.readerResourceModel.resolveUrl.mockResolvedValue({ resource, created: true });
+    mocks.readerResourceModel.create.mockResolvedValue({ resource, created: true });
   });
 
   it("should export a service instance and return the created resource", async () => {
@@ -46,7 +46,7 @@ describe("ReaderResourceService", () => {
     ["https://例え.jp/article", "https://xn--r8jz45g.jp/article", "xn--r8jz45g.jp"],
   ])("should normalize %s and derive its source domain", async (original, url, sourceDomain) => {
     await service.create(userId, { ...input, url: original, title: "  Article  " });
-    expect(mocks.readerResourceModel.resolveUrl).toHaveBeenCalledExactlyOnceWith(owner, {
+    expect(mocks.readerResourceModel.create).toHaveBeenCalledExactlyOnceWith(owner, {
       ...input, url, sourceDomain,
     });
   });
@@ -62,7 +62,7 @@ describe("ReaderResourceService", () => {
   ])("should preserve the difference between %s and %s", async (first, second) => {
     await service.create(userId, { ...input, url: first });
     await service.create(userId, { ...input, url: second });
-    expect(mocks.readerResourceModel.resolveUrl.mock.calls.map((call) => call[1].url)).toEqual([first, second]);
+    expect(mocks.readerResourceModel.create.mock.calls.map((call) => call[1].url)).toEqual([first, second]);
   });
 
   it.each([
@@ -74,13 +74,13 @@ describe("ReaderResourceService", () => {
     const result = service.create(userId, { ...input, url: url as string });
     await expect(result).rejects.toBeInstanceOf(AppError);
     await expect(result).rejects.toMatchObject({ statusCode: HttpStatus.BAD_REQUEST });
-    expect(mocks.readerResourceModel.resolveUrl).not.toHaveBeenCalled();
+    expect(mocks.readerResourceModel.create).not.toHaveBeenCalled();
   });
 
   it("should preserve query values containing URL-like text", async () => {
     const url = "https://example.com/article?next=https://user@example.org/a#fragment";
     await service.create(userId, { ...input, url });
-    expect(mocks.readerResourceModel.resolveUrl).toHaveBeenCalledWith(owner, expect.objectContaining({
+    expect(mocks.readerResourceModel.create).toHaveBeenCalledWith(owner, expect.objectContaining({
       url: "https://example.com/article?next=https://user@example.org/a", sourceDomain: "example.com",
     }));
   });
@@ -88,11 +88,11 @@ describe("ReaderResourceService", () => {
   it("should allow nonempty titles without adding a length restriction", async () => {
     const title = "Article".repeat(1000);
     await service.create(userId, { ...input, title });
-    expect(mocks.readerResourceModel.resolveUrl).toHaveBeenCalledWith(owner, expect.objectContaining({ title }));
+    expect(mocks.readerResourceModel.create).toHaveBeenCalledWith(owner, expect.objectContaining({ title }));
   });
 
   it("should return a conflict when the model could not save or find the resource", async () => {
-    mocks.readerResourceModel.resolveUrl.mockResolvedValue(null);
+    mocks.readerResourceModel.create.mockResolvedValue(null);
     await expect(service.create(userId, input)).rejects.toMatchObject({
       name: "AppError", statusCode: HttpStatus.CONFLICT, message: "Reader resource could not be resolved",
     });
@@ -100,7 +100,7 @@ describe("ReaderResourceService", () => {
 
   it("should propagate database errors", async () => {
     const error = new Error("Database unavailable");
-    mocks.readerResourceModel.resolveUrl.mockRejectedValue(error);
+    mocks.readerResourceModel.create.mockRejectedValue(error);
     await expect(service.create(userId, input)).rejects.toBe(error);
   });
 
