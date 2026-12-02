@@ -286,6 +286,36 @@ describe("ReaderSessionModel", () => {
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
+  it("persists each Library status without changing the saved checkpoint", async () => {
+    const resource = await createResource();
+    const visit = await open(resource.id);
+    await sessions.updateProgress(owner, visit.id, { ...position, progress: 100 }, 0);
+    const savedCheckpoint = await sessions.findById(owner, visit.id);
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const path = `/reader/resources/${resource.id}/status`;
+    const update = (status: string, bearer = token) =>
+      app.patch(path).set("Authorization", `Bearer ${bearer}`).send({ status });
+    const list = () => app.get("/library").set("Authorization", `Bearer ${token}`).expect(200);
+
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "finished", readingProgress: 100 });
+    await app.patch(path).send({ status: "reading" }).expect(401);
+    await update("reading", otherToken).expect(404);
+    await update("unknown").expect(400);
+
+    for (const status of ["reading", "finished", "not_started"]) {
+      await update(status).expect(200, { status });
+      expect((await list()).body[0]).toMatchObject({ id: resource.id, state: status, readingProgress: 100 });
+    }
+    expect(await sessions.findById(owner, visit.id)).toEqual(savedCheckpoint);
+
+    const reopened = await app.post(`/reader/resources/${resource.id}/resume`)
+      .set("Authorization", `Bearer ${token}`).expect(200);
+    expect(reopened.body).toMatchObject({ progress: 100, scrollOffset: position.scrollOffset });
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
+  });
+
   it("saves, reads, and looks up owned snapshots without replacing saved text", async () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);

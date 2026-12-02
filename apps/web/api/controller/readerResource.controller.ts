@@ -48,4 +48,13 @@ const remove: RequestHandler<{ id: string }> = async (req, res) => {
   res.status(HttpStatus.NO_CONTENT).end();
 };
 
-export const readerResourceController = { save, get, getByUrl, remove };
+const updateStatus: RequestHandler<{ id: string }> = async (req, res) => {
+  const body: unknown = req.body;
+  if (typeof body !== "object" || body === null || Array.isArray(body) ||
+      !("status" in body) || Object.keys(body).length !== 1) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "A resource status is required");
+  }
+  res.json({ status: await readerResourceService.setLibraryStatus(res.locals.userId, req.params.id, body.status) });
+};
+
+export const readerResourceController = { save, get, getByUrl, remove, updateStatus };

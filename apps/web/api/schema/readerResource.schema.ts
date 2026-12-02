@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./user.schema.js";
 
 const date = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -16,6 +16,7 @@ export const readerResources = pgTable("reader_resources", {
   content: text("content"),
   sourceDomain: text("source_domain"),
   status: text("status", { enum: ["not_started", "reading", "finished"] }).default("not_started").notNull(),
+  statusManuallySet: boolean("status_manually_set").default(false).notNull(),
   lastAccessedAt: date("last_accessed_at"),
   createdAt: date("created_at").defaultNow().notNull(),
   updatedAt: date("updated_at").defaultNow().notNull(),
