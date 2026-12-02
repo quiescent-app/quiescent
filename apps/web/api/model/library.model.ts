@@ -26,6 +26,7 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
     lastOpenedAt: lastOpened,
     readingProgress: progress.as("readingProgress"),
     state: sql<ReaderResource["status"]>`case
+      when ${readerResources.statusManuallySet} then ${readerResources.status}
       when ${readerResources.status} = 'finished' or ${progress} = 100 then 'finished'
       when ${readerResources.status} = 'reading' or ${lastOpened} is not null or ${progress} > 0 then 'reading'
       else 'not_started' end`.as("state"),

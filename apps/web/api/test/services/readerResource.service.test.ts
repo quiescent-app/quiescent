@@ -29,7 +29,7 @@ describe("ReaderResourceService", () => {
   const resource: ReaderResource = {
     id: "00000000-0000-4000-8000-000000000002",
     userId, sourceType: "url", ...input, sourceDomain: "example.com",
-    pdfObjectReference: null, content: null, status: "not_started", lastAccessedAt: null,
+    pdfObjectReference: null, content: null, status: "not_started", statusManuallySet: false, lastAccessedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
   };
   let service: ReaderResourceService;
