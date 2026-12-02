@@ -1,4 +1,5 @@
-import { acceptSession, checkArticle, getAuthStatus, saveArticle, SessionExpiredError } from "./auth";
+import { acceptSession, getAuthStatus, SessionExpiredError } from "./services/authService";
+import { checkArticle, saveArticle } from "./services/articleService";
 
 import type { SaveArticleInput } from "../types/article";
 

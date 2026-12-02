@@ -1,5 +1,5 @@
-﻿import type { AuthStatus } from "../types/auth";
-import type { SaveArticleInput } from "../types/article";
+import type { AuthStatus } from "../../types/auth";
+import { apiOrigin, errorMessage } from "../api/apiClient";
 
 type Session = {
   accessToken: string;
@@ -13,16 +13,6 @@ const generation = 0;
 let storageReady: Promise<void> | null = null;
 
 export class SessionExpiredError extends Error {}
-
-function apiOrigin(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
-  if (!configured) throw new Error("API URL is not configured.");
-  const url = new URL(configured);
-  if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("API URL must be an HTTP(S) origin.");
-  }
-  return url.origin;
-}
 
 function ready(): Promise<void> {
   storageReady ??= chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
@@ -53,11 +43,6 @@ function expiresSoon(token: string): boolean {
   } catch {
     return true;
   }
-}
-
-async function errorMessage(response: Response): Promise<string> {
-  const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-  return body?.error?.message || `Request failed (${response.status}).`;
 }
 
 function parseTokens(body: unknown, email: string): Session {
@@ -114,17 +99,23 @@ export async function acceptSession(input: unknown): Promise<AuthStatus> {
   return { authenticated: true, email: value.user.email };
 }
 
-async function articleRequest(method: "GET" | "POST", url: string, article?: SaveArticleInput): Promise<Response> {
+export async function authenticatedRequest(
+  path: string,
+  options: RequestInit = {},
+): Promise<Response> {
   let session = await readSession();
   if (!session) throw new SessionExpiredError("Sign in to save articles.");
+  const origin = apiOrigin();
+  const endpoint = new URL(path, origin);
+  if (endpoint.origin !== origin) {
+    throw new Error("Authenticated requests must use the configured API origin.");
+  }
   if (expiresSoon(session.accessToken)) session = await refresh(session);
-  const endpoint = new URL(method === "GET" ? "/articles/by-url" : "/articles", apiOrigin());
-  if (method === "GET") endpoint.searchParams.set("url", url);
-  const send = (accessToken: string) => fetch(endpoint, {
-    method,
-    headers: { Authorization: `Bearer ${accessToken}`, ...(article ? { "Content-Type": "application/json" } : {}) },
-    ...(article ? { body: JSON.stringify(article) } : {}),
-  });
+  const send = (accessToken: string) => {
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    return fetch(endpoint, { ...options, headers });
+  };
   const response = await send(session.accessToken);
   if (response.status === 401) {
     session = await refresh(session);
@@ -133,18 +124,4 @@ async function articleRequest(method: "GET" | "POST", url: string, article?: Sav
     return retry;
   }
   return response;
-}
-
-export async function checkArticle(url: string): Promise<"saved" | "not-saved"> {
-  const response = await articleRequest("GET", url);
-  if (response.status === 404) return "not-saved";
-  if (!response.ok) throw new Error(await errorMessage(response));
-  return "saved";
-}
-
-export async function saveArticle(article: SaveArticleInput): Promise<"saved" | "already-saved"> {
-  const response = await articleRequest("POST", article.url, article);
-  if (response.status === 409) return "already-saved";
-  if (!response.ok) throw new Error(await errorMessage(response));
-  return "saved";
 }

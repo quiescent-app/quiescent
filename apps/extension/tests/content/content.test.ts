@@ -11,7 +11,7 @@ describe("article HTML capture", () => {
     vi.stubGlobal("chrome", { runtime: { onMessage: { addListener } } });
     document.body.innerHTML = '<article><h1>Story</h1><p>A <strong>formatted</strong> paragraph.</p><img src="/image.jpg"></article>';
     const html = document.documentElement.outerHTML;
-    await import("../src/content/index");
+    await import("../../src/content/index");
     const listener = addListener.mock.calls[0][0];
     const respond = vi.fn();
 

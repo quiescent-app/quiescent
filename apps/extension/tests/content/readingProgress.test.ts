@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateReadingProgress } from "../src/content/readingProgress";
+import { calculateReadingProgress } from "../../src/content/readingProgress";
 
 describe("calculateReadingProgress", () => {
   it("reports the top, middle, and bottom of a scrollable page", () => {
