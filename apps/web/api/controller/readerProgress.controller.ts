@@ -1,16 +1,16 @@
 import type { RequestHandler } from "express";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
-import type { ReaderSession } from "../schema/readerSession.schema.js";
 import { readerSessionService } from "../service/readerSession.service.js";
 
-function checkpoint(session: ReaderSession) {
-  const { id, resourceId, progress, progressRevision, pageNumber, scrollOffset, status, endedAt } = session;
-  return { id, resourceId, progress, revision: progressRevision, pageNumber, scrollOffset, status, endedAt };
-}
-
 const resume: RequestHandler<{ id: string }> = async (req, res) => {
-  res.json(checkpoint(await readerSessionService.open(res.locals.userId, req.params.id, true)));
+  const session = await readerSessionService.open(res.locals.userId, req.params.id, true);
+  res.json({
+    id: session.id, resourceId: session.resourceId,
+    progress: session.progress, progressRevision: session.progressRevision,
+    pageNumber: session.pageNumber, scrollOffset: session.scrollOffset,
+    status: session.status, endedAt: session.endedAt,
+  });
 };
 
 const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
@@ -26,7 +26,12 @@ const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
   }
   const session = await readerSessionService.updateProgress(res.locals.userId, req.params.id,
     { progress, scrollOffset, pageNumber }, revision);
-  res.json(checkpoint(session));
+  res.json({
+    id: session.id, resourceId: session.resourceId,
+    progress: session.progress, progressRevision: session.progressRevision,
+    pageNumber: session.pageNumber, scrollOffset: session.scrollOffset,
+    status: session.status, endedAt: session.endedAt,
+  });
 };
 
 export const readerProgressController = { resume, saveProgress };
