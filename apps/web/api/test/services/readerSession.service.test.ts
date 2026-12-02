@@ -53,7 +53,7 @@ describe("ReaderSessionService", () => {
     await expect(service.open(userId, resource.id)).resolves.toBe(session);
     expect(mocks.resources.findById).toHaveBeenCalledExactlyOnceWith(owner, resource.id);
     expect(mocks.sessions.open).toHaveBeenCalledExactlyOnceWith(owner, resource.id,
-      status === "not_started" ? { from: "not_started", to: "reading" } : null);
+      status === "not_started" ? { from: "not_started", to: "reading" } : null, true);
     expect(mocks.sessions.end).not.toHaveBeenCalled();
     expect(mocks.sessions.findLatestSession).not.toHaveBeenCalled();
     expect(mocks.sessions.updateProgress).not.toHaveBeenCalled();
@@ -61,10 +61,12 @@ describe("ReaderSessionService", () => {
   });
 
   it.each([
-    { sourceType: "pdf", url: null }, { sourceType: "url", url: null }, { sourceType: "url", url: "" },
-  ])("should reject opening an unsupported or unusable source: $sourceType/$url", async (source) => {
+    { sourceType: "pdf", url: null, statusCode: HttpStatus.CONFLICT },
+    { sourceType: "url", url: null, statusCode: HttpStatus.BAD_REQUEST },
+    { sourceType: "url", url: "", statusCode: HttpStatus.BAD_REQUEST },
+  ])("should reject opening an unsupported or unusable source: $sourceType/$url", async ({ statusCode, ...source }) => {
     mocks.resources.findById.mockResolvedValue({ ...resource, ...source });
-    await expect(service.open(userId, resource.id)).rejects.toMatchObject({ statusCode: HttpStatus.BAD_REQUEST });
+    await expect(service.open(userId, resource.id)).rejects.toMatchObject({ statusCode });
     expect(mocks.sessions.open).not.toHaveBeenCalled();
   });
 

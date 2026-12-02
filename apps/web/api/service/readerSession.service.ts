@@ -5,18 +5,16 @@ import { readerSessionModel, type ReaderProgressInput } from "../model/readerSes
 const MAX_POSITION = 2_147_483_647;
 
 export class ReaderSessionService {
-  async open(userId: string, resourceId: string, resume = false) {
+  async open(userId: string, resourceId: string) {
     const resource = await this.findResource(userId, resourceId);
-    if (resume && resource.sourceType === "pdf") {
+    if (resource.sourceType === "pdf") {
       throw new AppError(HttpStatus.CONFLICT, "PDF upload is not ready");
     }
-    if (resource.sourceType !== "url" || !resource.url) {
+    if (!resource.url) {
       throw new AppError(HttpStatus.BAD_REQUEST, "Only resources with a usable URL can be opened");
     }
     const statusChange = resource.status === "not_started" ? { from: "not_started", to: "reading" } as const : null;
-    const session = resume
-      ? await readerSessionModel.open({ userId }, resourceId, statusChange, true)
-      : await readerSessionModel.open({ userId }, resourceId, statusChange);
+    const session = await readerSessionModel.open({ userId }, resourceId, statusChange, true);
     if (!session) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
     return session;
   }
