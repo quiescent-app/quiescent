@@ -357,6 +357,8 @@ describe("ReaderSessionModel", () => {
 
     await app.post(base).send({ url }).expect(401);
     await auth(app.post(base)).send({ url, content }).expect(400);
+    await auth(app.post(base)).send({ url, title: " \t", content }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content: " \t" }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content, userId: other.userId }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content: "a".repeat(512 * 1024) }).expect(413);
     await auth(app.post("/api/reader/resources/resolve")).send({ url }).expect(404);
