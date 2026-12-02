@@ -4,7 +4,7 @@
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, readonly details?: Record<string, unknown>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -24,12 +24,14 @@ export function apiUrl(path: string): string {
 export async function parseResponse<T>(response: Response): Promise<T> {
   const payload = await response.json().catch(() => null) as unknown;
   if (!response.ok) {
-    const message = payload && typeof payload === "object" && "error" in payload &&
-      payload.error && typeof payload.error === "object" && "message" in payload.error &&
-      typeof payload.error.message === "string"
-      ? payload.error.message
+    const details = payload && typeof payload === "object" && "error" in payload &&
+      payload.error && typeof payload.error === "object" && !Array.isArray(payload.error)
+      ? payload.error as Record<string, unknown>
+      : undefined;
+    const message = typeof details?.message === "string"
+      ? details.message
       : "The request could not be completed. Try again.";
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, details);
   }
   return payload as T;
 }

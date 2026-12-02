@@ -1,4 +1,4 @@
-import { UserRound } from "lucide-react";
+import { Library, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavigationItem {
@@ -11,6 +11,7 @@ export const mainNavigation: NavigationItem[] = [
   {
     label: "Library",
     path: "/library",
+    icon: Library,
   },
 ];
 

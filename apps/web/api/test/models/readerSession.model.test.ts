@@ -203,6 +203,41 @@ describe("ReaderSessionModel", () => {
     expect((await open(resource.id)).id).not.toBe(visit.id);
   });
 
+  it("resumes an orphaned visit from its checkpoint without letting a stale retry close the replacement", async () => {
+    const resource = await createResource();
+    const original = await open(resource.id);
+    await sessions.updateProgress(owner, original.id, position, 0);
+
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const resume = (bearer = token) => app.post(`/reader/resources/${resource.id}/resume`).set("Authorization", `Bearer ${bearer}`);
+    const conflict = (await resume().expect(409)).body;
+    expect(conflict.error).toMatchObject({ openSessionId: original.id });
+    await resume().send({ replaceSessionId: "invalid" }).expect(400);
+    await resume(otherToken).send({ replaceSessionId: original.id }).expect(404);
+
+    const resumed = (await resume().send({ replaceSessionId: original.id }).expect(200)).body;
+    expect(resumed.id).not.toBe(original.id);
+    expect(resumed).toMatchObject({ ...position, initialProgress: position.progress, progressRevision: 0, endedAt: null });
+    expect(await sessions.findById(owner, original.id)).toMatchObject({ ...position, endedAt: expect.any(Date) });
+
+    const stale = await resume().send({ replaceSessionId: original.id }).expect(409);
+    expect(stale.body.error).toMatchObject({ openSessionId: resumed.id });
+    expect(await sessions.findById(owner, resumed.id)).toMatchObject({ ...position, endedAt: null });
+  });
+
+  it("leaves a visit open when replacing it rolls back", async () => {
+    const resource = await createResource();
+    const original = await open(resource.id);
+    await sessions.updateProgress(owner, original.id, position, 0);
+    const historyBefore = await db.select().from(readerSessions);
+
+    failAtStatement = 2;
+    await expect(sessions.open(owner, resource.id, null, original.id)).rejects.toThrow("Injected batch failure");
+    expect(await db.select().from(readerSessions)).toEqual(historyBefore);
+  });
+
   it("should reject values that violate reader_sessions database constraints", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
@@ -313,7 +348,7 @@ describe("ReaderSessionModel", () => {
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
-  it("persists each Library status without changing the saved checkpoint", async () => {
+  it("keeps 100% progress in Reading until the Library status is explicitly changed", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
     await sessions.updateProgress(owner, visit.id, { ...position, progress: 100 }, 0);
@@ -326,7 +361,7 @@ describe("ReaderSessionModel", () => {
       app.patch(path).set("Authorization", `Bearer ${bearer}`).send({ status });
     const list = () => app.get("/library").set("Authorization", `Bearer ${token}`).expect(200);
 
-    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "finished", readingProgress: 100 });
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
     await app.patch(path).send({ status: "reading" }).expect(401);
     await update("reading", otherToken).expect(404);
     await update("unknown").expect(400);

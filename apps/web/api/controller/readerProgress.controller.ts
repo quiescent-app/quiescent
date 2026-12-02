@@ -1,10 +1,32 @@
 import type { RequestHandler } from "express";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
-import { readerSessionService } from "../service/readerSession.service.js";
+import { OpenReaderSessionError, readerSessionService } from "../service/readerSession.service.js";
+
+const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 const resume: RequestHandler<{ id: string }> = async (req, res) => {
-  res.json(await readerSessionService.open(res.locals.userId, req.params.id));
+  const body: unknown = req.body;
+  let replaceSessionId: string | undefined;
+  if (body !== undefined) {
+    if (typeof body !== "object" || body === null || Array.isArray(body) ||
+        Object.keys(body).some((key) => key !== "replaceSessionId")) {
+      throw new AppError(HttpStatus.BAD_REQUEST, "Request body contains invalid fields");
+    }
+    if ("replaceSessionId" in body) {
+      if (typeof body.replaceSessionId !== "string" || !UUID_PATTERN.test(body.replaceSessionId)) {
+        throw new AppError(HttpStatus.BAD_REQUEST, "The session to replace must be a valid UUID");
+      }
+      replaceSessionId = body.replaceSessionId;
+    }
+  }
+
+  try {
+    res.json(await readerSessionService.open(res.locals.userId, req.params.id, replaceSessionId));
+  } catch (error) {
+    if (!(error instanceof OpenReaderSessionError)) throw error;
+    res.status(error.statusCode).json({ error: { message: error.message, openSessionId: error.openSessionId } });
+  }
 };
 
 const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {

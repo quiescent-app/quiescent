@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, exists, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, or, sql } from "drizzle-orm";
 import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 import { readerSessions, type ReaderSession } from "../schema/readerSession.schema.js";
@@ -28,11 +28,12 @@ export class ReaderSessionModel {
 
   /**
    * Starts a fresh visit from the latest ended session's checkpoint.
-   * The supplied status change applies only when the resource's old status matches.
-   * Returns null if a session is already open or the resource cannot be opened.
+   * An explicit replacement closes only the named visit and keeps its checkpoint.
+   * Returns null if a different session is already open or the resource cannot be opened.
    */
   async open(
     owner: ReaderOwner, resourceId: string, resourceStatusChange: OpeningResourceStatusChange | null,
+    replaceSessionId?: string,
   ): Promise<ReaderSession | null> {
     const owned = and(eq(readerResources.id, resourceId), eq(readerResources.userId, owner.userId));
     const resourceSessions = and(eq(readerSessions.resourceId, resourceId), eq(readerSessions.userId, owner.userId));
@@ -46,8 +47,8 @@ export class ReaderSessionModel {
     const selected = and(resourceSessions, eq(readerSessions.id, id));
     const openedAt = sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
     const initialProgress = sql`COALESCE(previous.progress, 0)`;
-    const [, , , inserted] = await database.batch([
-      database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update"),
+    const lockResource = database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update");
+    const openVisit = [
       database.execute(sql`WITH visit AS MATERIALIZED (SELECT clock_timestamp() AS opened_at)
         INSERT INTO ${readerSessions}
           (id, user_id, resource_id, initial_progress, progress,
@@ -72,8 +73,30 @@ export class ReaderSessionModel {
         .where(and(owned, exists(database.select({ id: readerSessions.id }).from(readerSessions)
           .where(selected)))),
       database.select().from(readerSessions).where(selected),
-    ]);
+    ] as const;
+
+    if (replaceSessionId) {
+      const closePrevious = database.update(readerSessions).set({
+        endedAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()`,
+      }).where(and(
+        resourceSessions, eq(readerSessions.id, replaceSessionId), isNull(readerSessions.endedAt), isNull(readerSessions.pageNumber),
+        exists(database.select({ id: readerResources.id }).from(readerResources)
+          .where(and(owned, eq(readerResources.sourceType, "url"), usableSource()))),
+      ));
+      const [, , , , inserted] = await database.batch([lockResource, closePrevious, ...openVisit]);
+      return inserted[0] ?? null;
+    }
+    const [, , , inserted] = await database.batch([lockResource, ...openVisit]);
     return inserted[0] ?? null;
+  }
+
+  async findOpenUrlSessionId(owner: ReaderOwner, resourceId: string): Promise<string | null> {
+    const [session] = await database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(
+        eq(readerSessions.userId, owner.userId), eq(readerSessions.resourceId, resourceId),
+        isNull(readerSessions.endedAt), isNull(readerSessions.pageNumber),
+      )).limit(1);
+    return session?.id ?? null;
   }
 
   /** Finds this user's session, including one that has ended. Returns null if not found. */
@@ -100,7 +123,7 @@ export class ReaderSessionModel {
     const samePosition = sql`(${readerSessions.progress}, ${readerSessions.scrollOffset}, ${readerSessions.pageNumber})
       IS NOT DISTINCT FROM (${input.progress}::integer, ${input.scrollOffset}::integer, ${input.pageNumber}::integer)`;
     const ownedSession = and(eq(readerSessions.id, id), eq(readerSessions.userId, owner.userId));
-    const writeCheckpoint = database.update(readerSessions).set({
+    const [saved] = await database.update(readerSessions).set({
       progress: input.progress,
       scrollOffset: input.scrollOffset, pageNumber: input.pageNumber,
       progressRevision: sql`${readerSessions.progressRevision} + 1`,
@@ -115,27 +138,7 @@ export class ReaderSessionModel {
       expectedStatus === undefined ? undefined : eq(readerSessions.status, expectedStatus),
       sql`(${readerSessions.status} <> 'completed' OR ${input.progress} = 100)`,
     )).returning();
-    if (input.progress !== 100) return (await writeCheckpoint)[0] ?? null;
-
-    const saved = database.$with("saved_checkpoint").as(writeCheckpoint);
-    // Data-modifying CTEs share a snapshot, so this sees progress before the write.
-    const previouslyIncomplete = database.select({ id: readerSessions.id }).from(readerSessions)
-      .where(and(ownedSession, lt(readerSessions.progress, 100)));
-    const finished = database.$with("finished_resource").as(database.update(readerResources)
-      .set({ status: "finished", updatedAt: sql`clock_timestamp()` })
-      .where(and(
-        eq(readerResources.userId, owner.userId),
-        eq(readerResources.status, "reading"),
-        exists(database.select({ id: saved.id }).from(saved).where(eq(saved.resourceId, readerResources.id))),
-        exists(previouslyIncomplete),
-      )).returning({ id: readerResources.id }));
-    // Lock the resource first, matching the lock order used when opening a session.
-    const sessionForResource = database.select({ id: readerSessions.id }).from(readerSessions)
-      .where(and(ownedSession, eq(readerSessions.resourceId, readerResources.id)));
-    const resource = database.select({ id: readerResources.id }).from(readerResources)
-      .where(and(eq(readerResources.userId, owner.userId), exists(sessionForResource))).for("update");
-    const [, updated] = await database.batch([resource, database.with(saved, finished).select().from(saved)]);
-    return updated[0] ?? null;
+    return saved ?? null;
   }
 
   /**

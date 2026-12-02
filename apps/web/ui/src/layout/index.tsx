@@ -1,5 +1,5 @@
 import { useCallback, useRef, type CSSProperties } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useMatch } from "react-router-dom";
 import { cn } from "cn";
 
 import { useAuth } from "@/auth/useAuth";
@@ -20,6 +20,7 @@ export default function AppLayout() {
   const { logout } = useAuth();
   const { theme, toggleTheme } = usePublicTheme();
   const dark = theme === "dark";
+  const reading = Boolean(useMatch("/library/read/:articleId"));
   const logoutGuard = useRef<LogoutGuard | null>(null);
   const loggingOut = useRef(false);
   const registerLogoutGuard = useCallback<RegisterLogoutGuard>((guard) => {
@@ -46,6 +47,7 @@ export default function AppLayout() {
   return (
     <SidebarProvider
       className={cn("q-theme workspace", dark && "dark")}
+      forceCollapsed={reading}
       style={{ "--sidebar-width": "12.5rem" } as CSSProperties}
     >
       <header className="workspace-header">
@@ -65,7 +67,7 @@ export default function AppLayout() {
         </Link>
         <div className="ml-auto"><ThemeToggle dark={dark} onToggle={toggleTheme} /></div>
       </header>
-      <AppSidebar dark={dark} onLogout={handleLogout} />
+      <AppSidebar dark={dark} onLogout={handleLogout} reading={reading} />
 
       <SidebarInset className="min-w-0 bg-library-background">
         <Outlet context={registerLogoutGuard} />
