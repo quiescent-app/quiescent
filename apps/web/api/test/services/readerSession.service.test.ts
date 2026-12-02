@@ -53,7 +53,7 @@ describe("ReaderSessionService", () => {
     await expect(service.open(userId, resource.id)).resolves.toBe(session);
     expect(mocks.resources.findById).toHaveBeenCalledExactlyOnceWith(owner, resource.id);
     expect(mocks.sessions.open).toHaveBeenCalledExactlyOnceWith(owner, resource.id,
-      status === "not_started" ? { from: "not_started", to: "reading" } : null, true);
+      status === "not_started" ? { from: "not_started", to: "reading" } : null);
     expect(mocks.sessions.end).not.toHaveBeenCalled();
     expect(mocks.sessions.findLatestSession).not.toHaveBeenCalled();
     expect(mocks.sessions.updateProgress).not.toHaveBeenCalled();
@@ -139,7 +139,7 @@ describe("ReaderSessionService", () => {
     mocks.sessions.updateProgress.mockResolvedValue(updated);
     await expect(service.updateProgress(userId, session.id, input)).resolves.toBe(updated);
     expect(mocks.resources.findById).toHaveBeenCalledExactlyOnceWith(owner, session.resourceId);
-    expect(mocks.sessions.updateProgress).toHaveBeenCalledExactlyOnceWith(owner, session.id, input, 0, status);
+    expect(mocks.sessions.updateProgress).toHaveBeenCalledExactlyOnceWith(owner, session.id, input, 0, status, false);
     expect(mocks.sessions.setStatus).not.toHaveBeenCalled();
   });
 

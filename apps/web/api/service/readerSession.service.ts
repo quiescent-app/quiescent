@@ -1,6 +1,7 @@
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import { readerSessionModel, type ReaderProgressInput } from "../model/readerSession.model.js";
+import type { ReaderSession } from "../schema/readerSession.schema.js";
 
 const MAX_POSITION = 2_147_483_647;
 
@@ -14,7 +15,7 @@ export class ReaderSessionService {
       throw new AppError(HttpStatus.BAD_REQUEST, "Only resources with a usable URL can be opened");
     }
     const statusChange = resource.status === "not_started" ? { from: "not_started", to: "reading" } as const : null;
-    const session = await readerSessionModel.open({ userId }, resourceId, statusChange, true);
+    const session = await readerSessionModel.open({ userId }, resourceId, statusChange);
     if (!session) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
     return session;
   }
@@ -34,9 +35,15 @@ export class ReaderSessionService {
     return readerSessionModel.recent({ userId });
   }
 
-  async updateProgress(userId: string, id: string, input: ReaderProgressInput, expectedRevision?: number) {
+  async updateProgress(userId: string, id: string, input: ReaderProgressInput, expectedRevision?: number, end = false) {
     const session = await this.findById(userId, id);
+    const revision = expectedRevision ?? session.progressRevision;
+    const matchesSavedCheckpoint = (current: ReaderSession) =>
+      (current.endedAt !== null) === end && current.status === session.status &&
+      current.progressRevision >= revision && current.progressRevision <= revision + (end ? 2 : 1) &&
+      current.progress === input.progress && current.scrollOffset === input.scrollOffset && current.pageNumber === input.pageNumber;
     if (session.endedAt !== null) {
+      if (matchesSavedCheckpoint(session)) return session;
       throw new AppError(HttpStatus.BAD_REQUEST, "Ended sessions cannot be changed");
     }
     if (expectedRevision !== undefined && session.status === "failed") {
@@ -62,17 +69,12 @@ export class ReaderSessionService {
     if (session.status === "completed" && input.progress !== 100) {
       throw new AppError(HttpStatus.BAD_REQUEST, "Completed sessions must keep progress at 100");
     }
-    const revision = expectedRevision ?? session.progressRevision;
-    const updated = await readerSessionModel.updateProgress({ userId }, id, input, revision, session.status);
+    const updated = await readerSessionModel.updateProgress({ userId }, id, input, revision, session.status, end);
     if (updated) return updated;
 
-    // A no-op at this revision or a retry of the immediately preceding write is safe to acknowledge.
+    // A retried final write may follow both an autosave and the original final write.
     const current = await this.findById(userId, id);
-    if (current.endedAt === null && current.status === session.status &&
-      (current.progressRevision === revision || current.progressRevision === revision + 1) &&
-      current.progress === input.progress && current.scrollOffset === input.scrollOffset && current.pageNumber === input.pageNumber) {
-      return current;
-    }
+    if (matchesSavedCheckpoint(current)) return current;
     throw new AppError(HttpStatus.CONFLICT, "Reading progress has changed. Reload the saved position before continuing.");
   }
 
