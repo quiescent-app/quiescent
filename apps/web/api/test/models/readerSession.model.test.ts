@@ -125,14 +125,15 @@ describe("ReaderSessionModel", () => {
     { status: "active", progress: 45, failureCode: null },
     { status: "failed", progress: 60, failureCode: "unavailable" },
     { status: "completed", progress: 100, failureCode: null },
-  ] as const)("should copy the previous $status session's reading state and end that session", async (reading) => {
+  ] as const)("should start a fresh visit from the previous $status session's position", async (reading) => {
     const resource = await createResource();
     await db.update(readerResources).set({ status: "finished" }).where(eq(readerResources.id, resource.id));
     const first = await open(resource.id);
     await db.update(readerSessions).set({ ...position, ...reading }).where(eq(readerSessions.id, first.id));
     const second = await open(resource.id);
     expect(second.id).not.toBe(first.id);
-    expect(second).toMatchObject({ ...position, ...reading, initialProgress: reading.progress, endedAt: null });
+    expect(second).toMatchObject({ ...position, progress: reading.progress, status: "active", failureCode: null,
+      initialProgress: reading.progress, progressRevision: 0, endedAt: null });
     const history = await sessions.findById(owner, first.id);
     expect(history).toMatchObject({ ...position, ...reading, initialProgress: 0, createdAt: first.createdAt, endedAt: expect.any(Date) });
     expect(await sessions.updateProgress(owner, first.id, position, 0)).toBeNull();
@@ -255,22 +256,32 @@ describe("ReaderSessionModel", () => {
       id: expect.any(String), resourceId: resource.id, progress: 0, progressRevision: 0,
       pageNumber: null, scrollOffset: null, status: "active", endedAt: null,
     });
-    expect((await resume()).body.id).toBe(first.id);
     const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
     const update = { ...position, revision: first.progressRevision };
+    await save(first.id, { ...update, end: "true" }).expect(400);
     const attempts = await Promise.all([save(first.id, update).expect(200), save(first.id, update).expect(200)]);
     for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, progressRevision: 1 });
     await save(first.id, { ...update, progress: 10 }).expect(409);
-    expect((await resume()).body).toMatchObject({ ...position, id: first.id, progressRevision: 1 });
+    const final = { ...position, scrollOffset: 200 };
+    const finish = { ...final, revision: first.progressRevision, end: true };
+    const ended = (await save(first.id, finish).expect(200)).body;
+    expect(ended).toMatchObject({ ...final, progressRevision: 2, endedAt: expect.any(String) });
+    await save(first.id, finish).expect(200, ended);
+    await save(first.id, { ...update, revision: 2 }).expect(400);
 
-    await sessions.setStatus(owner, first.id, "failed", "expired");
-    await save(first.id, { ...update, revision: 1 }).expect(409);
+    const second = (await resume()).body;
+    expect(second).toMatchObject({ ...final, progressRevision: 0, status: "active", endedAt: null });
+    expect(second.id).not.toBe(first.id);
+    await sessions.setStatus(owner, second.id, "failed", "expired");
+    await save(second.id, { ...final, revision: second.progressRevision }).expect(409);
     const recovered = (await resume()).body;
-    expect(recovered).toMatchObject({ ...position, progressRevision: 0, status: "active" });
-    expect(recovered.id).not.toBe(first.id);
-    await sessions.end(owner, recovered.id);
+    expect(recovered).toMatchObject({ ...final, progressRevision: 0, status: "active" });
+    expect(recovered.id).not.toBe(second.id);
+    expect((await sessions.findById(owner, second.id))?.endedAt).toBeInstanceOf(Date);
+    const finalWithoutScrolling = (await save(recovered.id, { ...final, revision: 0, end: true }).expect(200)).body;
+    expect(finalWithoutScrolling).toMatchObject({ ...final, progressRevision: 1, endedAt: expect.any(String) });
     const reopened = (await resume()).body;
-    expect(reopened).toMatchObject(position);
+    expect(reopened).toMatchObject({ ...final, progressRevision: 0, endedAt: null });
     expect(reopened.id).not.toBe(recovered.id);
     await save(recovered.id, { ...update, progress: 10 }).expect(400);
 
