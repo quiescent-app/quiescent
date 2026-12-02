@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { database } from "../db/client.js";
-import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
+import { readerResources } from "../schema/readerResource.schema.js";
 import { readerSessions } from "../schema/readerSession.schema.js";
 import type { LibraryFilters } from "../utils/libraryFilters.js";
 import type { ReaderOwner } from "./readerResource.model.js";
@@ -25,10 +25,7 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
     createdAt: readerResources.createdAt,
     lastOpenedAt: lastOpened,
     readingProgress: progress.as("readingProgress"),
-    state: sql<ReaderResource["status"]>`case
-      when ${readerResources.status} = 'finished' or ${progress} = 100 then 'finished'
-      when ${readerResources.status} = 'reading' or ${lastOpened} is not null or ${progress} > 0 then 'reading'
-      else 'not_started' end`.as("state"),
+    state: readerResources.status,
   }).from(readerResources)
     .leftJoinLateral(latest, sql`true`)
     .where(and(

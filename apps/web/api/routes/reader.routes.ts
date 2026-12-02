@@ -24,6 +24,7 @@ readerRouter.param("id", (_req, _res, next, id: unknown) => {
 readerRouter.post("/resources", readerResourceController.save);
 readerRouter.get("/resources/by-url", readerResourceController.getByUrl);
 readerRouter.get("/resources/:id", readerResourceController.get);
+readerRouter.patch("/resources/:id/status", readerResourceController.updateStatus);
 readerRouter.delete("/resources/:id", readerResourceController.remove);
 readerRouter.post("/resources/:id/resume", readerProgressController.resume);
 

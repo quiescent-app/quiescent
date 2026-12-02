@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const checkpoint = { id: "session", progress: 24, revision: 2, scrollOffset: 150 };
+const checkpoint = { id: "session", progress: 24, progressRevision: 2, scrollOffset: 150 };
 const resource = {
   id: "resource", title: "Saved article", sourceDomain: "example.com", sourceType: "url",
   content: "First paragraph.\n\n<script>Plain text</script>",
@@ -52,7 +52,7 @@ it("restores the saved offset and automatically saves the latest scroll position
   vi.mocked(apiRequest)
     .mockResolvedValueOnce(resource)
     .mockResolvedValueOnce(checkpoint)
-    .mockResolvedValueOnce({ id: "session", progress: 36, revision: 3, scrollOffset: 360 });
+    .mockResolvedValueOnce({ id: "session", progress: 36, progressRevision: 3, scrollOffset: 360 });
   renderReader();
 
   expect(await screen.findByRole("heading", { name: "Saved article" })).toBeVisible();
@@ -80,13 +80,13 @@ it("restores the saved offset and automatically saves the latest scroll position
 
 it("flushes the latest pending position on exit using the revision returned by an in-flight save", async () => {
   const { scroll } = mockScroll();
-  const firstSave = { id: "session", progress: 36, revision: 3, scrollOffset: 360 };
+  const firstSave = { id: "session", progress: 36, progressRevision: 3, scrollOffset: 360 };
   const { promise, resolve } = Promise.withResolvers<typeof firstSave>();
   vi.mocked(apiRequest)
     .mockResolvedValueOnce(resource)
     .mockResolvedValueOnce(checkpoint)
     .mockReturnValueOnce(promise)
-    .mockResolvedValueOnce({ id: "session", progress: 68, revision: 4, scrollOffset: 680 });
+    .mockResolvedValueOnce({ id: "session", progress: 68, progressRevision: 4, scrollOffset: 680 });
   const { unmount } = renderReader();
   await screen.findByRole("heading", { name: "Saved article" });
   vi.useFakeTimers();
@@ -109,7 +109,7 @@ it("flushes a pending scroll immediately when the tab is hidden", async () => {
   const { scroll } = mockScroll();
   vi.mocked(apiRequest).mockResolvedValueOnce(resource)
     .mockResolvedValueOnce(checkpoint)
-    .mockResolvedValueOnce({ id: "session", progress: 0, revision: 3, scrollOffset: 0 });
+    .mockResolvedValueOnce({ id: "session", progress: 0, progressRevision: 3, scrollOffset: 0 });
   renderReader();
   await screen.findByRole("heading", { name: "Saved article" });
   vi.useFakeTimers();

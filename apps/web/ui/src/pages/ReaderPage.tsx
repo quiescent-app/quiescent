@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 interface ReadingCheckpoint {
   id: string;
   progress: number;
-  revision: number;
+  progressRevision: number;
   scrollOffset: number | null;
 }
 
@@ -57,7 +57,7 @@ function SavedArticle({ session }: { session: SavedReadingSession }) {
         checkpoint = await apiRequest<ReadingCheckpoint>(`reader/sessions/${session.id}/progress`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...position, pageNumber: null, revision: checkpoint.revision }),
+          body: JSON.stringify({ ...position, pageNumber: null, revision: checkpoint.progressRevision }),
           keepalive: true,
         });
         if (mounted) {
