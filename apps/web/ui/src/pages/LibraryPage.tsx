@@ -1,16 +1,89 @@
-import { BookOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LibraryCard } from "@/components/custom/LibraryCard";
 import { Button } from "@/components/ui/button";
 import { listLibraryItems } from "@/service/library.service";
-import type { LibraryItem } from "@/types/library";
+import { libraryStatusLabels, type LibraryItem } from "@/types/library";
 
 type LibraryResult = { items: LibraryItem[] } | { error: true };
+
+const lanes = [
+  { state: "reading", empty: "Nothing in progress. Open something from Read Later to start." },
+  { state: "not_started", empty: "Nothing saved for later. Save an article to add it here." },
+  { state: "finished", empty: "Nothing finished yet. Finished articles will appear here." },
+] as const;
+
+const defaultFilters = { sort: "newest", type: "", source: "" };
+
+function LibraryBoard({ items, onStatusChange }: {
+  items: LibraryItem[];
+  onStatusChange: (id: string, status: LibraryItem["state"], restoreFocus: boolean) => void;
+}) {
+  const [filters, setFilters] = useState(defaultFilters);
+  const sources = [...new Set(items.map((item) => item.domain))].sort((a, b) => a.localeCompare(b));
+  const visible = items.filter((item) =>
+    (!filters.type || item.type === filters.type) && (!filters.source || item.domain === filters.source)
+  ).sort((a, b) => filters.sort === "oldest"
+    ? a.createdAt.localeCompare(b.createdAt)
+    : b.createdAt.localeCompare(a.createdAt));
+  const filtered = Boolean(filters.type || filters.source);
+  const canClearFilters = filtered || filters.sort !== defaultFilters.sort;
+
+  return (
+    <>
+      <div className="library-controls">
+        <label>
+          Sort
+          <select value={filters.sort} onChange={(event) => setFilters({ ...filters, sort: event.target.value })}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </label>
+        <label>
+          Type
+          <select value={filters.type} onChange={(event) => setFilters({ ...filters, type: event.target.value })}>
+            <option value="">All types</option>
+            <option value="article">Article</option>
+            <option value="pdf">PDF</option>
+          </select>
+        </label>
+        <label>
+          Source
+          <select value={filters.source} onChange={(event) => setFilters({ ...filters, source: event.target.value })}>
+            <option value="">All sites</option>
+            {sources.map((source) => <option key={source}>{source}</option>)}
+          </select>
+        </label>
+        {canClearFilters && <button type="button" onClick={() => setFilters(defaultFilters)}>Clear filters</button>}
+      </div>
+      <div className="grid items-start gap-3 @[43rem]:grid-cols-2 @[54rem]:grid-cols-3">
+        {lanes.map(({ state, empty }) => {
+          const entries = visible.filter((item) => item.state === state);
+          return (
+            <section className="library-lane" data-state={state} key={state} aria-labelledby={`library-${state}`}>
+              <header>
+                <h2 id={`library-${state}`}>{libraryStatusLabels[state]}</h2>
+                <span aria-label={`${entries.length} items`}>{entries.length}</span>
+              </header>
+              {entries.length ? (
+                <ul className="grid gap-2.5">
+                  {entries.map((item) => (
+                    <li key={item.id} className="min-w-0"><LibraryCard item={item} onStatusChange={onStatusChange} /></li>
+                  ))}
+                </ul>
+              ) : <p className="px-1 py-3 text-sm leading-5 text-library-muted-foreground">{filtered && items.length > 0 ? "No matching items." : empty}</p>}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export default function LibraryPage() {
   const [result, setResult] = useState<LibraryResult | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const statusToFocus = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -24,14 +97,27 @@ export default function LibraryPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  useLayoutEffect(() => {
+    if (statusToFocus.current === null) return;
+    document.getElementById(`library-status-${statusToFocus.current}`)?.focus();
+    statusToFocus.current = null;
+  }, [result]);
+
+  function updateItemStatus(id: string, state: LibraryItem["state"], restoreFocus: boolean) {
+    if (restoreFocus) statusToFocus.current = id;
+    setResult((current) => current && "items" in current
+      ? { items: current.items.map((item) => item.id === id ? { ...item, state } : item) }
+      : current);
+  }
+
   return (
     <section
       aria-labelledby="library-title"
       className="min-w-0 flex-1 bg-library-background px-4 pt-6 pb-16 text-library-foreground md:px-8 md:pt-10"
     >
-      <div className="@container mx-auto w-full max-w-272">
-        <header className="flex items-baseline gap-6 border-b border-library-border">
-          <h1 id="library-title" className="font-serif text-[28px] leading-10 font-normal">
+      <div className="@container mx-auto w-full max-w-[92rem]">
+        <header className="border-b border-library-border pb-3">
+          <h1 id="library-title" className="workspace-title text-[2.125rem] leading-none">
             Library
           </h1>
         </header>
@@ -46,27 +132,8 @@ export default function LibraryPage() {
               setAttempt((previous) => previous + 1);
             }}>Try again</Button>
           </div>
-        ) : result.items.length === 0 ? (
-          <div className="flex min-h-80 flex-col items-center justify-center px-6 py-16 text-center">
-            <span className="mb-5 flex size-14 items-center justify-center rounded-xl bg-library-accent">
-              <BookOpen className="size-7 text-library-icon" aria-hidden="true" />
-            </span>
-            <h2 className="font-serif text-2xl font-normal">Your library is empty</h2>
-            <p className="mt-2 max-w-sm text-sm leading-6 text-library-muted-foreground">
-              Articles and PDFs you save will appear here, along with your reading progress.
-            </p>
-          </div>
         ) : (
-          <ul
-            aria-label="Saved reading items"
-            className="mt-7 grid grid-cols-1 gap-3 @[600px]:grid-cols-2 @[960px]:grid-cols-3"
-          >
-            {result.items.map((item) => (
-              <li key={item.id} className="min-w-0">
-                <LibraryCard item={item} />
-              </li>
-            ))}
-          </ul>
+          <LibraryBoard items={result.items} onStatusChange={updateItemStatus} />
         )}
       </div>
     </section>

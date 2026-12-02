@@ -1,3 +1,9 @@
+export const libraryStatusLabels = {
+  reading: "Reading",
+  not_started: "Read Later",
+  finished: "Finished",
+} as const;
+
 export interface LibraryItem {
   id: string;
   title: string;
@@ -6,5 +12,5 @@ export interface LibraryItem {
   createdAt: string;
   lastOpenedAt: string | null;
   readingProgress: number;
-  state: "not_started" | "reading" | "finished";
+  state: keyof typeof libraryStatusLabels;
 }
