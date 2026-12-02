@@ -4,13 +4,7 @@ import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerSessionService } from "../service/readerSession.service.js";
 
 const resume: RequestHandler<{ id: string }> = async (req, res) => {
-  const session = await readerSessionService.open(res.locals.userId, req.params.id);
-  res.json({
-    id: session.id, resourceId: session.resourceId,
-    progress: session.progress, progressRevision: session.progressRevision,
-    pageNumber: session.pageNumber, scrollOffset: session.scrollOffset,
-    status: session.status, endedAt: session.endedAt,
-  });
+  res.json(await readerSessionService.open(res.locals.userId, req.params.id));
 };
 
 const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
@@ -27,14 +21,8 @@ const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
   if (typeof end !== "boolean") {
     throw new AppError(HttpStatus.BAD_REQUEST, "The end flag must be a boolean");
   }
-  const session = await readerSessionService.updateProgress(res.locals.userId, req.params.id,
-    { progress, scrollOffset, pageNumber }, revision, end);
-  res.json({
-    id: session.id, resourceId: session.resourceId,
-    progress: session.progress, progressRevision: session.progressRevision,
-    pageNumber: session.pageNumber, scrollOffset: session.scrollOffset,
-    status: session.status, endedAt: session.endedAt,
-  });
+  res.json(await readerSessionService.updateProgress(res.locals.userId, req.params.id,
+    { progress, scrollOffset, pageNumber }, revision, end));
 };
 
 export const readerProgressController = { resume, saveProgress };
