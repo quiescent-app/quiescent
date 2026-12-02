@@ -27,32 +27,27 @@ export class ReaderSessionModel {
   }
 
   /**
-   * Ends any leftover open session and starts a fresh visit from the last checkpoint.
+   * Starts a fresh visit from the latest ended session's checkpoint.
    * The supplied status change applies only when the resource's old status matches.
-   * All changes succeed together or are undone together. Returns null if the resource cannot be opened.
+   * Returns null if a session is already open or the resource cannot be opened.
    */
   async open(
     owner: ReaderOwner, resourceId: string, resourceStatusChange: OpeningResourceStatusChange | null,
   ): Promise<ReaderSession | null> {
     const owned = and(eq(readerResources.id, resourceId), eq(readerResources.userId, owner.userId));
     const resourceSessions = and(eq(readerSessions.resourceId, resourceId), eq(readerSessions.userId, owner.userId));
+    const openSession = database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(resourceSessions, isNull(readerSessions.endedAt)));
     const id = randomUUID();
-    const usable = and(owned, usableSource(), sql`NOT EXISTS (
-      SELECT 1 FROM reader_sessions AS previous
-      WHERE previous.id = (SELECT id FROM reader_sessions
-        WHERE resource_id = ${resourceId} AND user_id = ${owner.userId}
-        ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1)
-      AND ((${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
-        OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL AND previous.page_number IS NULL))
+    const usable = and(owned, usableSource(), sql`NOT ${exists(openSession)}`, sql`NOT (
+      (${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
+      OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL AND previous.page_number IS NULL)
     )`);
     const selected = and(resourceSessions, eq(readerSessions.id, id));
     const openedAt = sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
     const initialProgress = sql`COALESCE(previous.progress, 0)`;
-    const [, , , , inserted] = await database.batch([
+    const [, , , inserted] = await database.batch([
       database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update"),
-      database.update(readerSessions).set({ endedAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
-        .where(and(resourceSessions, isNull(readerSessions.endedAt),
-          exists(database.select({ id: readerResources.id }).from(readerResources).where(usable)))),
       database.execute(sql`WITH visit AS MATERIALIZED (SELECT clock_timestamp() AS opened_at)
         INSERT INTO ${readerSessions}
           (id, user_id, resource_id, initial_progress, progress,
@@ -62,10 +57,11 @@ export class ReaderSessionModel {
           previous.scroll_offset, previous.page_number,
           visit.opened_at, visit.opened_at
         FROM ${readerResources} CROSS JOIN visit
-        LEFT JOIN LATERAL (SELECT * FROM reader_sessions
+        LEFT JOIN LATERAL (SELECT progress, scroll_offset, page_number FROM reader_sessions
           WHERE resource_id = ${readerResources.id} AND user_id = ${owner.userId} AND ended_at IS NOT NULL
           ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1) AS previous ON true
-        WHERE ${usable}`),
+        WHERE ${usable}
+        ON CONFLICT (resource_id) WHERE ended_at IS NULL DO NOTHING`),
       database.update(readerResources).set({
         ...(resourceStatusChange ? {
           status: sql`CASE WHEN ${readerResources.status} = ${resourceStatusChange.from}
