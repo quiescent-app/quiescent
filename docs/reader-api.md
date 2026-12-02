@@ -9,7 +9,7 @@ The Reader stores plain text on URL-backed resources. Requests require a Bearer 
 | `GET /reader/resources/by-url?url=...` | Article URL | Returns resource metadata, including `hasContent`. |
 | `PATCH /reader/resources/:id/status` | `{ status }` with `not_started`, `reading`, or `finished` | Updates the resource status and returns `{ status }`. The Library groups by this status. Changing it preserves the saved checkpoint. Opening a Read Later resource moves it to Reading, and a Reading resource moves to Finished when progress reaches 100%. |
 | `DELETE /reader/resources/:id` | Resource UUID | Deletes the resource and its reading history. Returns `204`. |
-| `POST /reader/resources/:id/resume` | Resource UUID | Starts a fresh session from the most recent saved position. Closes any leftover open session for the resource before starting the new visit. |
+| `POST /reader/resources/:id/resume` | Resource UUID | Returns a new session starting from the latest ended session's checkpoint. Returns `409` if the resource already has an open session. |
 | `PATCH /reader/sessions/:id/progress` | Session UUID and `{ progress, scrollOffset, pageNumber, revision, end? }` | Saves a checkpoint and returns its `progressRevision`. Send `end: true` to also end the session in the same update, including when the position is unchanged. |
 | `GET /library` | Optional `sort` (`newest` or `oldest`), `type` (`article` or `pdf`), and `source` (domain or `Uploaded PDF`) | Returns all matching saved Reader resources and their progress. Sort uses the save date when specified and the last-opened date by default. |
 
