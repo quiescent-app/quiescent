@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Link, useBlocker, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
 import { ApiError, apiRequest } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ type SavedResource = Omit<SavedReadingSession["resource"], "content"> & {
   content: string | null;
 };
 
-const POSITION_SAVE_INTERVAL_MS = 750;
+const POSITION_SAVE_INTERVAL_MS = 15_000;
 
 type ReadingPosition = Pick<ReadingCheckpoint, "progress" | "scrollOffset">;
 type FinishVisit = (capturePosition: boolean) => Promise<boolean>;
@@ -40,7 +40,6 @@ function SavedArticle({ session, finishVisitRef }: {
   session: SavedReadingSession;
   finishVisitRef: RefObject<FinishVisit | null>;
 }) {
-  const navigate = useNavigate();
   const [savedProgress, setSavedProgress] = useState(session.progress);
   const [saveError, setSaveError] = useState<"retry" | "conflict" | "exit" | null>(null);
 
@@ -155,10 +154,7 @@ function SavedArticle({ session, finishVisitRef }: {
     <>
       <div className="sticky top-[var(--workspace-header,0px)] z-10 flex flex-wrap items-center justify-between gap-2 border-b border-library-border bg-library-background py-3">
         <LibraryLink />
-        <div className="ml-auto flex items-center gap-3">
-          <span className="text-xs tabular-nums text-library-muted-foreground">{savedProgress}% saved</span>
-          <Button size="sm" onClick={() => void navigate("/library")}>I’m Done</Button>
-        </div>
+        <span className="ml-auto text-xs tabular-nums text-library-muted-foreground">{savedProgress}% saved</span>
         {saveError === "retry" && <p role="alert" className="w-full text-sm">Couldn’t save your position yet. Keep this article open and scroll to try again.</p>}
         {saveError === "conflict" && <p role="alert" className="w-full text-sm">Your saved position changed. Reopen this article from the Library.</p>}
         {saveError === "exit" && <p role="alert" className="w-full text-sm">Couldn’t save your place before leaving. Try again.</p>}

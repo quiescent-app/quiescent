@@ -51,7 +51,7 @@ function mockScroll() {
   };
 }
 
-it("restores the saved offset and automatically saves the latest scroll position", async () => {
+it("restores the saved offset and batches scroll changes into a save after 15 seconds", async () => {
   const { scroll, scrollTo } = mockScroll();
   vi.mocked(apiRequest)
     .mockResolvedValueOnce(resource)
@@ -70,12 +70,14 @@ it("restores the saved offset and automatically saves the latest scroll position
   });
   expect(screen.queryByRole("button", { name: "Save position" })).toBeNull();
   scroll(150);
-  await act(() => vi.advanceTimersByTimeAsync(750));
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
   expect(apiRequest).toHaveBeenCalledTimes(2);
   scroll(280);
+  await act(() => vi.advanceTimersByTimeAsync(14_999));
   scroll(360);
   expect(apiRequest).toHaveBeenCalledTimes(2);
-  await act(() => vi.advanceTimersByTimeAsync(750));
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(apiRequest).toHaveBeenCalledTimes(3);
   expect(screen.getByText("36% saved")).toBeVisible();
   expect(apiRequest).toHaveBeenCalledWith("reader/sessions/session/progress", expect.objectContaining({
     method: "PATCH", body: JSON.stringify({ progress: 36, scrollOffset: 360, pageNumber: null, revision: 2 }),
@@ -96,7 +98,7 @@ it("sends the last recorded position and ends the visit on pagehide while an aut
   vi.useFakeTimers();
 
   scroll(360);
-  await act(() => vi.advanceTimersByTimeAsync(750));
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
   scroll(680);
   fireEvent(window, new Event("pagehide"));
   unmount();
@@ -109,18 +111,16 @@ it("sends the last recorded position and ends the visit on pagehide while an aut
   expect(apiRequest).toHaveBeenCalledTimes(4);
 });
 
-it.each([
-  { role: "button", name: "I’m Done", offset: null, expected: { progress: 24, scrollOffset: 150 } },
-  { role: "link", name: "Library", offset: 430, expected: { progress: 43, scrollOffset: 430 } },
-] as const)("saves the final position before navigating with $name", async ({ role, name, offset, expected }) => {
+it("saves the final position and ends the session before returning to the Library", async () => {
   const { scroll } = mockScroll();
+  const expected = { progress: 43, scrollOffset: 430 };
   const { promise, resolve } = Promise.withResolvers<typeof checkpoint>();
   vi.mocked(apiRequest).mockResolvedValueOnce(resource).mockResolvedValueOnce(checkpoint).mockReturnValueOnce(promise);
   renderReader();
   await screen.findByRole("heading", { name: "Saved article" });
 
-  if (offset !== null) scroll(offset);
-  fireEvent.click(screen.getByRole(role, { name }));
+  scroll(expected.scrollOffset);
+  fireEvent.click(screen.getByRole("link", { name: "Library" }));
 
   await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3));
   expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
