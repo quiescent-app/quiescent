@@ -13,25 +13,28 @@ function metadata(resource: ReaderResource) {
 const save: RequestHandler = async (req, res) => {
   const body: unknown = req.body;
   if (typeof body !== "object" || body === null || Array.isArray(body) ||
-      Object.keys(body).some((key) => !["url", "title", "content"].includes(key))) {
+      Object.keys(body).some((key) => !["url", "title", "content", "contentFormat"].includes(key))) {
     throw new AppError(HttpStatus.BAD_REQUEST, "Request body contains invalid fields");
   }
-  const { url, title, content } = body as Record<string, unknown>;
+  const { url, title, content, contentFormat = "text" } = body as Record<string, unknown>;
   if (typeof url !== "string") {
     throw new AppError(HttpStatus.BAD_REQUEST, "Article URL is required");
   }
   if (typeof title !== "string" || !title.trim() || title.includes("\0") ||
       typeof content !== "string" || !content.trim() || content.includes("\0")) {
-    throw new AppError(HttpStatus.BAD_REQUEST, "Article title and text are required");
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article title and content are required");
   }
-  const { resource, created } = await readerResourceService.resolveUrl(res.locals.userId, { url, title, content });
+  if (contentFormat !== "text" && contentFormat !== "html") {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article content format must be text or html");
+  }
+  const { resource, created } = await readerResourceService.resolveUrl(res.locals.userId, { url, title, content, contentFormat });
   res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json(metadata(resource));
 };
 
 const get: RequestHandler<{ id: string }> = async (req, res) => {
   const resource = await readerResourceService.findById(res.locals.userId, req.params.id);
   const item = metadata(resource);
-  res.json({ ...item, content: item.hasContent ? resource.content : null });
+  res.json({ ...item, content: item.hasContent ? resource.content : null, contentFormat: resource.contentFormat });
 };
 
 const getByUrl: RequestHandler = async (req, res) => {

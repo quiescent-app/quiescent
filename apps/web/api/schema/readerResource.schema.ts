@@ -14,6 +14,7 @@ export const readerResources = pgTable("reader_resources", {
   pdfObjectReference: text("pdf_object_reference"),
   title: text("title").notNull(),
   content: text("content"),
+  contentFormat: text("content_format", { enum: ["text", "html"] }).default("text").notNull(),
   sourceDomain: text("source_domain"),
   status: text("status", { enum: ["not_started", "reading", "finished"] }).default("not_started").notNull(),
   lastAccessedAt: date("last_accessed_at"),
@@ -23,6 +24,7 @@ export const readerResources = pgTable("reader_resources", {
   unique("reader_resource_owner_unique").on(t.id, t.userId),
   uniqueIndex("reader_user_url_unique").on(t.userId, t.url),
   index("reader_resource_user_status_recent_idx").on(t.userId, t.status, t.lastAccessedAt.desc().nullsLast(), t.createdAt.desc()),
+  check("reader_resource_content_format_check", sql`${t.contentFormat} IN ('text','html')`),
   check("reader_resource_title_check", sql`length(trim(${t.title})) > 0`),
   check("reader_resource_status_check", sql`${t.status} IN ('not_started','reading','finished')`),
   check("reader_resource_source_check", sql`(

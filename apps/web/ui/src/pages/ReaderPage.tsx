@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
 import { ApiError, apiRequest } from "@/api/apiClient";
+import { ReaderHtml } from "@/components/reader/ReaderHtml";
 import { Button } from "@/components/ui/button";
 import type { RegisterLogoutGuard } from "@/layout";
 
@@ -14,7 +15,7 @@ interface ReadingCheckpoint {
 }
 
 interface SavedReadingSession extends ReadingCheckpoint {
-  resource: { id: string; title: string; sourceDomain: string | null; content: string };
+  resource: { id: string; title: string; sourceDomain: string | null; content: string; contentFormat?: "text" | "html" };
 }
 
 type SavedResource = Omit<SavedReadingSession["resource"], "content"> & {
@@ -162,11 +163,13 @@ function SavedArticle({ session, finishVisitRef }: {
       <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
         <p className="mt-3 wrap-anywhere text-sm text-library-muted-foreground">{session.resource.sourceDomain}</p>
-        <div className="mt-8 space-y-5 wrap-anywhere font-serif text-lg leading-8">
-          {session.resource.content.trim().split(/\n\s*\n/).map((paragraph, index) => (
-            <p key={index} className="whitespace-pre-line">{paragraph}</p>
-          ))}
-        </div>
+        {session.resource.contentFormat === "html" ? <ReaderHtml content={session.resource.content} /> : (
+          <div className="mt-8 space-y-5 wrap-anywhere font-serif text-lg leading-8">
+            {session.resource.content.trim().split(/\n\s*\n/).map((paragraph, index) => (
+              <p key={index} className="whitespace-pre-line">{paragraph}</p>
+            ))}
+          </div>
+        )}
       </article>
     </>
   );
@@ -218,7 +221,7 @@ function ReaderArticle({ articleId }: { articleId: string }) {
           return;
         }
         if (!content?.trim()) {
-          setResult({ error: "This saved item doesn’t have a text copy to read here." });
+          setResult({ error: "This saved item doesn’t have a saved copy to read here." });
           return;
         }
         const checkpoint = await apiRequest<ReadingCheckpoint>(`${resourcePath}/resume`, { method: "POST" });

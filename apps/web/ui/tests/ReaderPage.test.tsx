@@ -84,6 +84,39 @@ it("restores the saved offset and batches scroll changes into a save after 15 se
   }));
 });
 
+it("renders sanitized formatting and preserves captions when publisher images fail", async () => {
+  const { scrollTo } = mockScroll();
+  vi.mocked(apiRequest).mockResolvedValueOnce({
+    ...resource,
+    contentFormat: "html",
+    content: '<h2>Section heading</h2><p>Some <strong>formatted</strong> text. ' +
+      '<a href="https://example.com/more">Read more</a><a href="javascript:void(0)">Unsafe link</a></p>' +
+      '<figure><img src="https://example.com/bird.png" alt="A bird" width="640" height="360" onerror="discard">' +
+      '<figcaption>A bird in flight</figcaption></figure>' +
+      '<figure><img src="https://example.com/missing.png"><figcaption>A second caption</figcaption></figure>' +
+      '<style>body { display: none }</style><script>discard</script><iframe src="https://example.com"></iframe>',
+  });
+  renderReader();
+
+  expect(await screen.findByRole("heading", { name: "Section heading" })).toBeVisible();
+  expect(screen.getByText("formatted").tagName).toBe("STRONG");
+  expect(screen.getByRole("link", { name: "Read more" })).toHaveAttribute("href", "https://example.com/more");
+  expect(screen.getByText("Unsafe link")).not.toHaveAttribute("href");
+  expect(document.querySelector("article script, article style, article iframe, article [onerror]")).toBeNull();
+
+  const image = screen.getByRole("img", { name: "A bird" });
+  expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+  expect(image).toHaveAttribute("loading", "lazy");
+  expect(image.parentElement?.style.aspectRatio).toBe("640 / 360");
+  expect(scrollTo).toHaveBeenCalledWith(0, 150);
+  fireEvent.error(image);
+  fireEvent.error(document.querySelector('img[src="https://example.com/missing.png"]')!);
+  expect(screen.getByText("A bird")).toBeVisible();
+  expect(screen.getByText("Image unavailable")).toBeVisible();
+  expect(screen.getByText("A bird in flight")).toBeVisible();
+  expect(screen.getByText("A second caption")).toBeVisible();
+});
+
 it("sends the last recorded position and ends the visit on pagehide while an autosave is in flight", async () => {
   const { scroll } = mockScroll();
   const firstSave = { id: "session", progress: 36, progressRevision: 3, scrollOffset: 360 };
@@ -198,7 +231,7 @@ it("flushes a pending scroll immediately when the tab is hidden", async () => {
 });
 
 it("explains when a saved URL has no text and offers a way back to the Library", async () => {
-  const message = "This saved item doesn’t have a text copy to read here.";
+  const message = "This saved item doesn’t have a saved copy to read here.";
   vi.mocked(apiRequest).mockResolvedValueOnce({ ...resource, content: null });
   renderReader();
 
