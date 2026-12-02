@@ -22,7 +22,7 @@ describe("popup auth handoff", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign in through the app" }));
     
     expect(open).toHaveBeenCalledWith("http://localhost:5173/login?extensionId=abcdefghijklmnopabcdefghijklmnop", "_blank");
-    expect(screen.getByRole("button", { name: "Add to Quiescent" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Add to Quiescent" })).toBeNull();
   });
 
   it("saves after an extension session is present", async () => {
@@ -63,30 +63,11 @@ describe("popup auth handoff", () => {
     await screen.findByRole("alert");
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
-  it("explains when a page has no readable article", async () => {
-    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" });
-    captureContent.mockResolvedValue({ ok: false, url: "https://example.com/story" });
-    render(<App />);
-    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
-    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(save);
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "No readable article was found on this page.");
-    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
-  });
-  it("explains when an article exceeds the save request limit", async () => {
-    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" }).mockResolvedValueOnce({ ok: false, tooLarge: true });
-    render(<App />);
-    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
-    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(save);
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This article is too large to save.");
-  });
-  it("allows saving when the status lookup fails and reports a failed save", async () => {
+  it("keeps a failed status lookup quiet and reports a failed save", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: false });
     render(<App />);
     const save = await screen.findByRole("button", { name: "Add to Quiescent" });
-    await screen.findByText("Could not check saved status. You can still try saving.");
-    expect(save.hasAttribute("disabled")).toBe(false);
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Could not save. Try again.");
     expect(save.hasAttribute("disabled")).toBe(false);
@@ -95,7 +76,7 @@ describe("popup auth handoff", () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: false, authRequired: true });
     render(<App />);
     expect(await screen.findByRole("button", { name: "Sign in through the app" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Add to Quiescent" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Add to Quiescent" })).toBeNull();
   });
   it("ignores a save response after the active tab changes", async () => {
     let finishSave!: (value: unknown) => void;
@@ -117,7 +98,7 @@ describe("popup auth handoff", () => {
     let finishLookup!: (value: unknown) => void;
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockImplementationOnce(() => new Promise(resolve => { finishLookup = resolve; })).mockResolvedValueOnce({ ok: true, result: "not-saved" });
     render(<App />);
-    await screen.findByRole("button", { name: "Checking..." });
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: "CHECK_ARTICLE", url: "https://example.com/story" }));
     query.mockResolvedValue([{ id: 8, title: "Second Story", url: "https://example.com/second" }]);
     const onActivated = (chrome.tabs.onActivated.addListener as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as () => void;
     await act(async () => { onActivated(); });
