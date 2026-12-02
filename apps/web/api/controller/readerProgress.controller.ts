@@ -4,7 +4,7 @@ import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerSessionService } from "../service/readerSession.service.js";
 
 const resume: RequestHandler<{ id: string }> = async (req, res) => {
-  const session = await readerSessionService.open(res.locals.userId, req.params.id, true);
+  const session = await readerSessionService.open(res.locals.userId, req.params.id);
   res.json({
     id: session.id, resourceId: session.resourceId,
     progress: session.progress, progressRevision: session.progressRevision,
