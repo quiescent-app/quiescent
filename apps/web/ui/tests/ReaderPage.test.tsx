@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { apiRequest } from "../src/api/apiClient";
 import ReaderPage from "../src/pages/ReaderPage";
@@ -24,13 +24,17 @@ const resource = {
   content: "First paragraph.\n\n<script>Plain text</script>",
 };
 
-function renderReader() {
-  return render(
-    <MemoryRouter initialEntries={["/library/read/resource"]}>
-      <Routes><Route path="/library/read/:articleId" element={<ReaderPage />} /></Routes>
-    </MemoryRouter>,
-  );
+function renderReader(reactStrictMode = false) {
+  const router = createMemoryRouter([
+    { path: "/library/read/:articleId", element: <ReaderPage /> },
+    { path: "/library", element: <h1>Library page</h1> },
+  ], { initialEntries: ["/library/read/resource"] });
+  return render(<RouterProvider router={router} />, { reactStrictMode });
 }
+
+beforeEach(() => {
+  vi.mocked(apiRequest).mockResolvedValue(checkpoint);
+});
 
 function mockScroll() {
   let offset = 0;
@@ -62,7 +66,7 @@ it("restores the saved offset and automatically saves the latest scroll position
   expect(scrollTo).toHaveBeenCalledWith(0, 150);
   expect(apiRequest).toHaveBeenNthCalledWith(1, "reader/resources/resource", { signal: expect.any(AbortSignal) });
   expect(apiRequest).toHaveBeenNthCalledWith(2, "reader/resources/resource/resume", {
-    method: "POST", signal: expect.any(AbortSignal),
+    method: "POST",
   });
   expect(screen.queryByRole("button", { name: "Save position" })).toBeNull();
   scroll(150);
@@ -78,7 +82,7 @@ it("restores the saved offset and automatically saves the latest scroll position
   }));
 });
 
-it("flushes the latest pending position on exit using the revision returned by an in-flight save", async () => {
+it("sends the last recorded position and ends the visit on pagehide while an autosave is in flight", async () => {
   const { scroll } = mockScroll();
   const firstSave = { id: "session", progress: 36, progressRevision: 3, scrollOffset: 360 };
   const { promise, resolve } = Promise.withResolvers<typeof firstSave>();
@@ -86,7 +90,7 @@ it("flushes the latest pending position on exit using the revision returned by a
     .mockResolvedValueOnce(resource)
     .mockResolvedValueOnce(checkpoint)
     .mockReturnValueOnce(promise)
-    .mockResolvedValueOnce({ id: "session", progress: 68, progressRevision: 4, scrollOffset: 680 });
+    .mockResolvedValueOnce({ id: "session", progress: 68, progressRevision: 4, scrollOffset: 680, endedAt: "2026-01-01" });
   const { unmount } = renderReader();
   await screen.findByRole("heading", { name: "Saved article" });
   vi.useFakeTimers();
@@ -96,13 +100,83 @@ it("flushes the latest pending position on exit using the revision returned by a
   scroll(680);
   fireEvent(window, new Event("pagehide"));
   unmount();
-  expect(apiRequest).toHaveBeenCalledTimes(3);
+  expect(apiRequest).toHaveBeenCalledTimes(4);
+  expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
+    method: "PATCH", keepalive: true, body: JSON.stringify({ progress: 68, scrollOffset: 680, pageNumber: null, revision: 2, end: true }),
+  }));
 
   await act(async () => { resolve(firstSave); });
   expect(apiRequest).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+  { role: "button", name: "I’m Done", offset: null, expected: { progress: 24, scrollOffset: 150 } },
+  { role: "link", name: "Library", offset: 430, expected: { progress: 43, scrollOffset: 430 } },
+] as const)("saves the final position before navigating with $name", async ({ role, name, offset, expected }) => {
+  const { scroll } = mockScroll();
+  const { promise, resolve } = Promise.withResolvers<typeof checkpoint>();
+  vi.mocked(apiRequest).mockResolvedValueOnce(resource).mockResolvedValueOnce(checkpoint).mockReturnValueOnce(promise);
+  renderReader();
+  await screen.findByRole("heading", { name: "Saved article" });
+
+  if (offset !== null) scroll(offset);
+  fireEvent.click(screen.getByRole(role, { name }));
+
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(3));
   expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
-    method: "PATCH", keepalive: true, body: JSON.stringify({ progress: 68, scrollOffset: 680, pageNumber: null, revision: 3 }),
+    method: "PATCH", keepalive: true, body: JSON.stringify({ ...expected, pageNumber: null, revision: 2, end: true }),
   }));
+  expect(screen.getByRole("heading", { name: "Saved article" })).toBeVisible();
+
+  await act(async () => resolve({ ...checkpoint, ...expected, progressRevision: 3 }));
+  expect(await screen.findByRole("heading", { name: "Library page" })).toBeVisible();
+  expect(apiRequest).toHaveBeenCalledTimes(3);
+});
+
+it("ends a session that finishes opening after the reader has already left", async () => {
+  const { promise, resolve } = Promise.withResolvers<typeof checkpoint>();
+  vi.mocked(apiRequest).mockResolvedValueOnce(resource).mockReturnValueOnce(promise);
+  renderReader();
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+
+  fireEvent.click(screen.getByRole("link", { name: "Library" }));
+  await screen.findByRole("heading", { name: "Library page" });
+  await act(async () => resolve(checkpoint));
+  expect(apiRequest).toHaveBeenLastCalledWith("reader/sessions/session/progress", expect.objectContaining({
+    method: "PATCH", keepalive: true, body: JSON.stringify({ progress: 24, scrollOffset: 150, pageNumber: null, revision: 2, end: true }),
+  }));
+});
+
+it("opens one visit when Strict Mode replays effects", async () => {
+  mockScroll();
+  vi.mocked(apiRequest).mockImplementation(async (path) => path === "reader/resources/resource" ? resource : checkpoint);
+  renderReader(true);
+  await screen.findByRole("heading", { name: "Saved article" });
+
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path]) => path.endsWith("/resume"))).toHaveLength(1);
+  expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.endsWith("/progress"))).toBe(false);
+});
+
+it("starts a new visit when the browser restores the page after the final save", async () => {
+  mockScroll();
+  const { promise, resolve } = Promise.withResolvers<typeof checkpoint>();
+  vi.mocked(apiRequest)
+    .mockResolvedValueOnce(resource)
+    .mockResolvedValueOnce(checkpoint)
+    .mockReturnValueOnce(promise)
+    .mockResolvedValueOnce(resource)
+    .mockResolvedValueOnce({ ...checkpoint, id: "next-session", progressRevision: 0 });
+  renderReader();
+  await screen.findByRole("heading", { name: "Saved article" });
+
+  fireEvent(window, new PageTransitionEvent("pagehide", { persisted: true }));
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(apiRequest).toHaveBeenCalledTimes(3);
+  await act(async () => resolve({ ...checkpoint, progressRevision: 3 }));
+
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(5));
+  expect(apiRequest).toHaveBeenLastCalledWith("reader/resources/resource/resume", { method: "POST" });
+  expect(await screen.findByRole("heading", { name: "Saved article" })).toBeVisible();
 });
 
 it("flushes a pending scroll immediately when the tab is hidden", async () => {
