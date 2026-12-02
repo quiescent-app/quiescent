@@ -13,6 +13,7 @@ const generation = 0;
 let storageReady: Promise<void> | null = null;
 
 export class SessionExpiredError extends Error {}
+export class ArticleTooLargeError extends Error {}
 
 function apiOrigin(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -118,7 +119,7 @@ async function articleRequest(method: "GET" | "POST", url: string, article?: Sav
   let session = await readSession();
   if (!session) throw new SessionExpiredError("Sign in to save articles.");
   if (expiresSoon(session.accessToken)) session = await refresh(session);
-  const endpoint = new URL(method === "GET" ? "/articles/by-url" : "/articles", apiOrigin());
+  const endpoint = new URL(method === "GET" ? "/reader/resources/by-url" : "/reader/resources", apiOrigin());
   if (method === "GET") endpoint.searchParams.set("url", url);
   const send = (accessToken: string) => fetch(endpoint, {
     method,
@@ -139,12 +140,14 @@ export async function checkArticle(url: string): Promise<"saved" | "not-saved"> 
   const response = await articleRequest("GET", url);
   if (response.status === 404) return "not-saved";
   if (!response.ok) throw new Error(await errorMessage(response));
-  return "saved";
+  const resource = await response.json() as { hasContent?: boolean };
+  if (typeof resource?.hasContent !== "boolean") throw new Error("Invalid Reader resource response.");
+  return resource.hasContent ? "saved" : "not-saved";
 }
 
-export async function saveArticle(article: SaveArticleInput): Promise<"saved" | "already-saved"> {
+export async function saveArticle(article: SaveArticleInput): Promise<"saved"> {
   const response = await articleRequest("POST", article.url, article);
-  if (response.status === 409) return "already-saved";
+  if (response.status === 413) throw new ArticleTooLargeError();
   if (!response.ok) throw new Error(await errorMessage(response));
   return "saved";
 }

@@ -9,7 +9,7 @@ import { ReaderSessionService, readerSessionService } from "../../service/reader
 const mocks = vi.hoisted(() => ({
   resources: { findById: vi.fn(), setStatus: vi.fn() },
   sessions: {
-    open: vi.fn(), findById: vi.fn(), findLatestSession: vi.fn(), recent: vi.fn(),
+    open: vi.fn(), findOpenUrlSessionId: vi.fn(), findById: vi.fn(), findLatestSession: vi.fn(), recent: vi.fn(),
     updateProgress: vi.fn(), setStatus: vi.fn(), end: vi.fn(),
   },
 }));
@@ -23,7 +23,7 @@ describe("ReaderSessionService", () => {
   const resource: ReaderResource = {
     id: "00000000-0000-4000-8000-000000000002", userId,
     sourceType: "url", url: "https://example.com/article", title: "Article", sourceDomain: "example.com",
-    pdfObjectReference: null, content: null, status: "not_started", lastAccessedAt: null,
+    pdfObjectReference: null, content: null, contentFormat: "text", status: "not_started", lastAccessedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
   };
   const session: ReaderSession = {
@@ -41,6 +41,7 @@ describe("ReaderSessionService", () => {
     mocks.resources.findById.mockResolvedValue(resource);
     mocks.sessions.findById.mockResolvedValue(session);
     mocks.sessions.open.mockResolvedValue(session);
+    mocks.sessions.findOpenUrlSessionId.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -53,7 +54,7 @@ describe("ReaderSessionService", () => {
     await expect(service.open(userId, resource.id)).resolves.toBe(session);
     expect(mocks.resources.findById).toHaveBeenCalledExactlyOnceWith(owner, resource.id);
     expect(mocks.sessions.open).toHaveBeenCalledExactlyOnceWith(owner, resource.id,
-      status === "not_started" ? { from: "not_started", to: "reading" } : null);
+      status === "not_started" ? { from: "not_started", to: "reading" } : null, undefined);
     expect(mocks.sessions.end).not.toHaveBeenCalled();
     expect(mocks.sessions.findLatestSession).not.toHaveBeenCalled();
     expect(mocks.sessions.updateProgress).not.toHaveBeenCalled();

@@ -14,8 +14,19 @@ type ProgressState =
 type PageState = "loading" | "ready" | "unsupported" | "unavailable";
 type SessionState = "loading" | "signed-out" | "signed-in";
 type SaveState = "ready" | "saving" | "saved" | "already-saved" | "error";
-type ArticleReply = { ok: boolean; result?: "saved" | "not-saved" | "already-saved"; authRequired?: boolean };
+type ArticleReply = { ok: boolean; result?: "saved" | "not-saved"; authRequired?: boolean; tooLarge?: boolean };
 
+class ArticleSaveError extends Error {}
+
+const saveLabels: Record<SaveState, string> = {
+  ready: "Add to Quiescent",
+  saving: "Saving…",
+  saved: "Saved",
+  "already-saved": "Already saved",
+  error: "Add to Quiescent",
+};
+
+const defaultSaveError = "Could not save. Try again.";
 const progressUnavailableMessage =
   "Reading progress isn't available on this page. Try a regular website instead.";
 const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
@@ -23,14 +34,12 @@ const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
 function App() {
   const [sessionState, setSessionState] = useState<SessionState>("loading");
   const [saveState, setSaveState] = useState<SaveState>("ready");
-  const [checkFailed, setCheckFailed] = useState(false);
+  const [saveError, setSaveError] = useState(defaultSaveError);
   const [pageState, setPageState] = useState<PageState>("loading");
   const [article, setArticle] = useState<ArticlePreview | null>(null);
   const [pageKey, setPageKey] = useState<string | null>(null);
   const [checkedPageKey, setCheckedPageKey] = useState<string | null>(null);
   const [progressState, setProgressState] = useState<ProgressState>({ status: "idle" });
-  const savingArticleUrl = useRef<string | null>(null);
-  const completedSaves = useRef(new Map<string, "saved" | "already-saved">());
   const trackedTabId = useRef<number | null>(null);
   const articleTabId = useRef<number | null>(null);
   const trackedPageUrl = useRef<string | null>(null);
@@ -53,10 +62,8 @@ function App() {
         setCheckedPageKey(null);
         requestVersion.current += 1;
         setSaveState("ready");
-        setCheckFailed(false);
       }
       setArticle(preview);
-      setSaveState(savingArticleUrl.current ? "saving" : preview ? completedSaves.current.get(preview.url) ?? "ready" : "ready");
       setPageState(preview ? "ready" : "unsupported");
     } catch {
       if (queryVersion !== pageQueryVersion.current) return;
@@ -90,7 +97,8 @@ function App() {
     let active = true;
     void chrome.runtime.sendMessage({ type: "AUTH_STATUS" }).then((reply: { ok: boolean; result?: { authenticated: boolean } }) => {
       if (active) setSessionState(reply.ok && reply.result?.authenticated ? "signed-in" : "signed-out");
-    }).catch(() => { if (active) setSessionState("signed-out"); });    void Promise.resolve().then(updatePage);
+    }).catch(() => { if (active) setSessionState("signed-out"); });
+    void Promise.resolve().then(updatePage);
     const onTabChange = () => {
       trackedTabId.current = null;
       trackedPageUrl.current = null;
@@ -133,17 +141,13 @@ function App() {
         setSaveState("ready");
       } else if (reply.ok && reply.result === "saved") {
         setSaveState("already-saved");
-      } else if (reply.ok && reply.result === "not-saved") {
-        setSaveState("ready");
       } else {
         setSaveState("ready");
-        setCheckFailed(true);
       }
     }).catch(() => {
       if (!active || checkedPageKey !== currentPageKey.current || version !== requestVersion.current) return;
       setCheckedPageKey(checkedPageKey);
       setSaveState("ready");
-      setCheckFailed(true);
     });
     return () => { active = false; };
   }, [articleUrl, pageKey, sessionState]);
@@ -154,27 +158,41 @@ function App() {
     const tabId = articleTabId.current;
     const version = ++requestVersion.current;
     setSaveState("saving");
-    setCheckFailed(false);
     try {
       if (tabId === null) throw new Error("Page unavailable");
       const captured = await chrome.tabs.sendMessage(tabId, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 }) as ArticleContentResponse | undefined;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
-      if (!captured?.ok || typeof captured.content !== "string" ||
-        previewFromTab({ url: captured.url } as chrome.tabs.Tab)?.url !== article.url) {
-        throw new Error("Page changed or content unavailable");
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
+      if (activeTab?.id !== tabId || previewFromTab(activeTab)?.url !== article.url ||
+        !captured || previewFromTab({ url: captured.url } as chrome.tabs.Tab)?.url !== article.url) {
+        throw new ArticleSaveError("The page changed or became unavailable. Try again.");
       }
-      const reply = await chrome.runtime.sendMessage({ type: "SAVE_ARTICLE", article: { title: article.title, url: article.url, content: captured.content } }) as ArticleReply;
+      if (!captured.ok) throw new ArticleSaveError("No readable article was found on this page.");
+
+      const reply = await chrome.runtime.sendMessage({
+        type: "SAVE_ARTICLE",
+        article: {
+          title: captured.title?.trim() || article.title,
+          url: article.url,
+          content: captured.content,
+          contentFormat: "html",
+        },
+      }) as ArticleReply;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
       if (reply.authRequired) {
         setSessionState("signed-out");
         setSaveState("ready");
         return;
       }
-      if (!reply.ok || !reply.result) throw new Error("Save failed");
-      if (reply.result !== "saved" && reply.result !== "already-saved") throw new Error("Save failed");
-      setSaveState(reply.result);
-    } catch {
-      if (pageKey === currentPageKey.current && version === requestVersion.current) setSaveState("error");
+      if (reply.tooLarge) throw new ArticleSaveError("This article is too large to save.");
+      if (!reply.ok || reply.result !== "saved") throw new Error();
+      setSaveState("saved");
+    } catch (error) {
+      if (pageKey === currentPageKey.current && version === requestVersion.current) {
+        setSaveError(error instanceof ArticleSaveError ? error.message : defaultSaveError);
+        setSaveState("error");
+      }
     }
   };
   useEffect(() => {
@@ -187,56 +205,78 @@ function App() {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, []);
 
+  const saved = saveState === "saved" || saveState === "already-saved";
+  const savePending = sessionState === "loading" || isChecking || saveState === "saving";
+
   return (
     <main className="popup-shell">
       <header className="popup-header">
         <div className="brand">
-          <img alt="" aria-hidden="true" className="brand-logo" src="/quiescent-logo.png" />
+          <img alt="" className="brand-logo" src="/quiescent-logo.png" />
           <h1>Quiescent</h1>
         </div>
         <div className="header-actions">
-          <button className="app-link" onClick={() => window.open(webOrigin, "_blank")} type="button">Open app</button>
-          <button aria-label="Close Quiescent" className="close-button" onClick={() => window.close()} type="button">×</button>
+          <button className="app-link" onClick={() => window.open(webOrigin, "_blank")} type="button">
+            Open app
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10" /></svg>
+          </button>
+          <button aria-label="Close Quiescent" className="icon-button" onClick={() => window.close()} type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
         </div>
       </header>
 
-      {sessionState === "loading" && <p role="status">Checking sign in...</p>}
-      {sessionState === "signed-out" && <button className="save-button" onClick={() => window.open(`${webOrigin}/login?extensionId=${chrome.runtime.id}`, "_blank")} type="button">Sign in through the app</button>}
-      {sessionState === "signed-in" && <p role="status">Connected to your account</p>}
       <section aria-label="Save article" className="save-preview">
-        {pageState === "loading" && <p role="status">Checking page…</p>}
-        {pageState === "unsupported" && <p role="status">Open a regular website to save it to Quiescent.</p>}
-        {pageState === "unavailable" && <p role="status">This page can't be checked. Reopen Quiescent to try again.</p>}
+        {pageState === "loading" && <p className="status-copy page-status" role="status">Checking page…</p>}
+        {pageState === "unsupported" && <p className="status-copy page-status" role="status">Open a regular website to save an article.</p>}
+        {pageState === "unavailable" && <p className="status-copy page-status" role="status">This page can't be checked. Reopen Quiescent to try again.</p>}
         {pageState === "ready" && article && (
+          <article className="article-card">
+            <h2 title={article.title}>{article.title}</h2>
+            <p className="article-source" title={article.url}>{article.source}</p>
+          </article>
+        )}
+
+        {sessionState === "signed-out" ? (
           <>
-            <p className="preview-label">Current page</p>
-            <article className="article-card">
-              <p className="article-source">{article.source}</p>
-              <h2>{article.title}</h2>
-              <p className="article-url" title={article.url}>{article.url}</p>
-            </article>
-            <button className="save-button" disabled={sessionState !== "signed-in" || isChecking || saveState === "saving" || saveState === "saved" || saveState === "already-saved"} onClick={() => void handleSave()} type="button">{isChecking ? "Checking..." : saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : saveState === "already-saved" ? "Already saved" : "Add to Quiescent"}</button>
-            {checkFailed && <p className="save-hint status-error" role="status">Could not check saved status. You can still try saving.</p>}
-            {saveState === "error" && <p className="save-hint status-error" role="alert">Could not save. Try again.</p>}
+            <p className="status-copy">Sign in to save articles to your Library.</p>
+            <button className="save-button" onClick={() => window.open(`${webOrigin}/login?extensionId=${chrome.runtime.id}`, "_blank")} type="button">
+              Sign in through the app
+            </button>
           </>
+        ) : pageState === "ready" && article && (
+          <button className="save-button" data-saved={saved || undefined} disabled={savePending || saved} onClick={() => void handleSave()} type="button">
+            {saved && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>}
+            {sessionState === "loading" ? "Checking sign-in…" : saveLabels[saveState]}
+          </button>
+        )}
+
+        {pageState === "ready" && sessionState === "signed-in" && saveState === "error" && (
+          <p className="status-copy notice" role="alert">{saveError}</p>
         )}
       </section>
 
       <section aria-label="Reading progress" className="progress-section" aria-live="polite">
-        <button className="progress-button" disabled={progressState.status === "loading"} onClick={() => void startReadingProgress()} type="button">
-          {progressState.status === "loading" ? "Checking page…" : "Reading progress"}
-        </button>
-        {progressState.status === "idle" && <p className="status-copy">See where you are in the article.</p>}
-        {progressState.status === "loading" && <p className="status-copy">Calculating your position…</p>}
-        {progressState.status === "unavailable" && <p className="status-copy status-error" role="status">{progressState.message}</p>}
-        {progressState.status === "tracking" && (
-          <div className="progress-result">
-            <div className="progress-value"><span>Reading progress</span><strong>{progressState.progress}%</strong></div>
-            <div aria-label={`Reading progress: ${progressState.progress}%`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progressState.progress} className="progress-track" role="progressbar">
+        {progressState.status === "tracking" ? (
+          <>
+            <div className="progress-value">
+              <span>Reading progress</span>
+              <strong>{progressState.progress}%</strong>
+              <button aria-label="Refresh reading progress" className="icon-button" onClick={() => void startReadingProgress()} type="button">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5m5 0a8 8 0 1 0-2.3 5.7" /></svg>
+              </button>
+            </div>
+            <div aria-label="Reading progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progressState.progress} className="progress-track" role="progressbar">
               <span style={{ width: `${progressState.progress}%` }} />
             </div>
-          </div>
+          </>
+        ) : (
+          <button className="progress-button" disabled={progressState.status === "loading"} onClick={() => void startReadingProgress()} type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h16M7 15v-3m5 3V8m5 7V5" /></svg>
+            {progressState.status === "loading" ? "Checking progress…" : "Check reading progress"}
+          </button>
         )}
+        {progressState.status === "unavailable" && <p className="status-copy notice">{progressState.message}</p>}
       </section>
     </main>
   );

@@ -4,6 +4,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
+import { sanitizeReaderHtml } from "../utils/readerHtml.js";
 
 export interface CreateReaderResourceRequest {
   url: string;
@@ -47,10 +48,12 @@ export class ReaderResourceService {
     }
   }
 
-  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string }) {
+  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string; contentFormat?: ReaderResource["contentFormat"] }) {
     const url = normalizeReaderUrl(input.url);
+    const contentFormat = input.contentFormat ?? "text";
+    const content = contentFormat === "html" ? sanitizeReaderHtml(input.content) : input.content;
     const result = await readerResourceModel.resolveUrl({ userId }, {
-      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
+      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content, contentFormat,
     });
     if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
     return result;

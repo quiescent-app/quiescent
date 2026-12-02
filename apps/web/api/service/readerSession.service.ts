@@ -5,8 +5,14 @@ import type { ReaderSession } from "../schema/readerSession.schema.js";
 
 const MAX_POSITION = 2_147_483_647;
 
+export class OpenReaderSessionError extends AppError {
+  constructor(public readonly openSessionId: string) {
+    super(HttpStatus.CONFLICT, "A previous reading session is still open. Resume here from the last saved position.");
+  }
+}
+
 export class ReaderSessionService {
-  async open(userId: string, resourceId: string) {
+  async open(userId: string, resourceId: string, replaceSessionId?: string) {
     const resource = await this.findResource(userId, resourceId);
     if (resource.sourceType === "pdf") {
       throw new AppError(HttpStatus.CONFLICT, "PDF upload is not ready");
@@ -15,9 +21,13 @@ export class ReaderSessionService {
       throw new AppError(HttpStatus.BAD_REQUEST, "Only resources with a usable URL can be opened");
     }
     const statusChange = resource.status === "not_started" ? { from: "not_started", to: "reading" } as const : null;
-    const session = await readerSessionModel.open({ userId }, resourceId, statusChange);
-    if (!session) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
-    return session;
+    const owner = { userId };
+    const session = await readerSessionModel.open(owner, resourceId, statusChange, replaceSessionId);
+    if (session) return session;
+
+    const openSessionId = await readerSessionModel.findOpenUrlSessionId(owner, resourceId);
+    if (openSessionId) throw new OpenReaderSessionError(openSessionId);
+    throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
   }
 
   async findById(userId: string, id: string) {

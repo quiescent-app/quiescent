@@ -115,4 +115,6 @@ After signing in or creating an account, the web app obtains a separate
 extension session from `/auth/extension-session` and sends it to the extension.
 The extension accepts messages only from the configured web origin and stores
 its tokens in trusted Chrome storage. It refreshes its own session and sends
-an access token with `POST /articles` when saving the active page.
+an access token with `GET /reader/resources/by-url` to check the active page and
+`POST /reader/resources` to save its extracted article. The saved HTML uses
+publisher URLs for inline images. See the [Reader API](docs/reader-api.md).

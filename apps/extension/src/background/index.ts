@@ -1,4 +1,4 @@
-import { acceptSession, checkArticle, getAuthStatus, saveArticle, SessionExpiredError } from "./auth";
+import { acceptSession, ArticleTooLargeError, checkArticle, getAuthStatus, saveArticle, SessionExpiredError } from "./auth";
 
 import type { SaveArticleInput } from "../types/article";
 
@@ -23,7 +23,11 @@ chrome.runtime.onMessage.addListener((message: { type?: string; article?: SaveAr
   if (!operation) return;
   void operation.then(
     (result) => sendResponse({ ok: true, result }),
-    (cause: unknown) => sendResponse({ ok: false, message: cause instanceof Error ? cause.message : "Request failed.", authRequired: cause instanceof SessionExpiredError }),
+    (cause: unknown) => sendResponse({
+      ok: false,
+      authRequired: cause instanceof SessionExpiredError,
+      tooLarge: cause instanceof ArticleTooLargeError,
+    }),
   );
   return true;
 });

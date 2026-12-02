@@ -16,7 +16,7 @@ import {
 
 import { mainNavigation, bottomNavigation } from "./navigation";
 
-export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => void }) {
+export function AppSidebar({ dark, onLogout, reading }: { dark: boolean; onLogout: () => void; reading: boolean }) {
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
 
   const { pathname } = useLocation();
@@ -42,7 +42,7 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
             className="h-10 rounded-lg px-3 text-sm"
           >
             {item.icon && <item.icon className="size-4" />}
-            <span>{collapsed && !isMobile && !item.icon ? item.label[0] : item.label}</span>
+            <span className="group-data-[collapsible=icon]:sr-only">{item.label}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       ))}
@@ -74,25 +74,27 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
               }}
             >
               <LogOut />
-              <span>Log out</span>
+              <span className="group-data-[collapsible=icon]:sr-only">Log out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
 
         {/* Collapse / Expand */}
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={toggleSidebar}
-              tooltip={collapsed ? "Expand" : "Collapse"}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="h-10 rounded-lg px-3 text-sm"
-            >
-              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-              <span>{collapsed ? "Expand" : "Collapse"}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        {(!reading || isMobile) && (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                onClick={toggleSidebar}
+                tooltip={collapsed ? "Expand" : "Collapse"}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="h-10 rounded-lg px-3 text-sm"
+              >
+                {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                <span className="group-data-[collapsible=icon]:sr-only">{collapsed ? "Expand" : "Collapse"}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
       </SidebarFooter>
     </Sidebar>
   );
