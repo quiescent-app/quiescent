@@ -11,6 +11,7 @@ The Reader stores plain text on URL-backed resources. Requests require a Bearer 
 | `DELETE /reader/resources/:id` | Resource UUID | Deletes the resource and its reading history. Returns `204`. |
 | `POST /reader/resources/:id/resume` | Resource UUID | Returns a new session starting from the latest ended session's checkpoint. Returns `409` if the resource already has an open session. |
 | `PATCH /reader/sessions/:id/progress` | Session UUID and `{ progress, scrollOffset, pageNumber, revision, end? }` | Saves a checkpoint and returns its `progressRevision`. Send `end: true` to also end the session in the same update, including when the position is unchanged. |
+| `POST /reader/sessions/:id/end` | Session UUID | Ends the session at its current checkpoint and returns it. If the session already ended, returns it unchanged. |
 | `GET /library` | Optional `sort` (`newest` or `oldest`), `type` (`article` or `pdf`), and `source` (domain or `Uploaded PDF`) | Returns all matching saved Reader resources and their progress. Sort uses the save date when specified and the last-opened date by default. |
 
 Snapshot requests have a 512 KiB JSON body limit. URL normalization removes fragments before matching. Resource responses use `Cache-Control: no-store`. Invalid input returns `400`, missing authentication returns `401`, and missing or inaccessible resources return `404`.

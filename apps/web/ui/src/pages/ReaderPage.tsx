@@ -1,154 +1,21 @@
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
-import { ApiError, apiRequest } from "@/api/apiClient";
+import { useAuth } from "@/auth/useAuth";
 import { Button } from "@/components/ui/button";
+import { useReaderSession } from "@/hooks/useReaderSession";
+import { useReadingProgress } from "@/hooks/useReadingProgress";
 import type { RegisterLogoutGuard } from "@/layout";
+import type { FinishReadingVisit, SavedReadingSession } from "@/types/reader";
 
-interface ReadingCheckpoint {
-  id: string;
-  progress: number;
-  progressRevision: number;
-  scrollOffset: number | null;
-}
-
-interface SavedReadingSession extends ReadingCheckpoint {
-  resource: { id: string; title: string; sourceDomain: string | null; content: string };
-}
-
-type SavedResource = Omit<SavedReadingSession["resource"], "content"> & {
-  sourceType: "url" | "pdf";
-  content: string | null;
-};
-
-const POSITION_SAVE_INTERVAL_MS = 15_000;
-
-type ReadingPosition = Pick<ReadingCheckpoint, "progress" | "scrollOffset">;
-type FinishVisit = (capturePosition: boolean) => Promise<boolean>;
-
-function writeCheckpoint(checkpoint: ReadingCheckpoint, { progress, scrollOffset }: ReadingPosition, end = false) {
-  return apiRequest<ReadingCheckpoint>(`reader/sessions/${checkpoint.id}/progress`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ progress, scrollOffset, pageNumber: null, revision: checkpoint.progressRevision, ...(end && { end }) }),
-    keepalive: true,
-  });
-}
-
-function SavedArticle({ session, finishVisitRef }: {
+function SavedArticle({ userId, articleId, session, finishVisitRef }: {
+  userId: string;
+  articleId: string;
   session: SavedReadingSession;
-  finishVisitRef: RefObject<FinishVisit | null>;
+  finishVisitRef: RefObject<FinishReadingVisit | null>;
 }) {
-  const [savedProgress, setSavedProgress] = useState(session.progress);
-  const [saveError, setSaveError] = useState<"retry" | "conflict" | "exit" | null>(null);
-
-  useEffect(() => {
-    window.scrollTo(0, session.scrollOffset ?? 0);
-    const getScrollOffset = () => Math.max(0, Math.round(window.scrollY));
-    let lastScrollOffset = getScrollOffset();
-    let checkpoint: ReadingCheckpoint = session;
-    let latestPosition: ReadingPosition = { progress: session.progress, scrollOffset: session.scrollOffset };
-    let timer: number | undefined;
-    let saving = false;
-    let flushRequested = false;
-    let conflict = false;
-    let mounted = true;
-    let ended = false;
-    let ending: Promise<boolean> | null = null;
-
-    async function savePosition() {
-      window.clearTimeout(timer);
-      timer = undefined;
-      if (ended || ending || conflict) return;
-      if (saving) {
-        flushRequested = true;
-        return;
-      }
-
-      const position = latestPosition;
-      if (position.progress === checkpoint.progress && position.scrollOffset === checkpoint.scrollOffset) return;
-
-      saving = true;
-      try {
-        const saved = await writeCheckpoint(checkpoint, position);
-        if (ended) return;
-        checkpoint = saved;
-        if (mounted && !ending) {
-          setSavedProgress(checkpoint.progress);
-          setSaveError(null);
-        }
-      } catch (error) {
-        if (!ended && !ending) {
-          conflict = error instanceof ApiError && error.status === 409;
-          if (mounted) setSaveError(conflict ? "conflict" : "retry");
-        }
-      } finally {
-        saving = false;
-        if (flushRequested) {
-          flushRequested = false;
-          void savePosition();
-        }
-      }
-    }
-
-    function recordPosition() {
-      const scrollOffset = getScrollOffset();
-      if (scrollOffset === lastScrollOffset) return false;
-      lastScrollOffset = scrollOffset;
-      const root = document.documentElement;
-      const distance = root.scrollHeight - root.clientHeight;
-      const progress = distance > 0 ? Math.min(100, Math.round(scrollOffset / distance * 100)) : 100;
-      latestPosition = { progress, scrollOffset };
-      return true;
-    }
-
-    function trackPosition() {
-      if (ended || ending || !recordPosition() || conflict) return;
-      timer ??= window.setTimeout(() => void savePosition(), POSITION_SAVE_INTERVAL_MS);
-    }
-
-    finishVisitRef.current = (capturePosition) => {
-      if (ended) return Promise.resolve(true);
-      if (ending) return ending;
-      if (capturePosition) recordPosition();
-      window.clearTimeout(timer);
-      timer = undefined;
-
-      // Start the keepalive request immediately, even if an autosave is in flight.
-      ending = writeCheckpoint(checkpoint, latestPosition, true).then(() => {
-        ended = true;
-        return true;
-      }).catch((error: unknown) => {
-        if (error instanceof ApiError && (error.status === 401 || error.status === 404 ||
-            (error.status === 400 && error.message === "Ended sessions cannot be changed"))) {
-          ended = true;
-          return true;
-        }
-        if (mounted) setSaveError("exit");
-        return false;
-      }).finally(() => { ending = null; });
-      return ending;
-    };
-
-    function onVisibilityChange() {
-      if (document.visibilityState === "hidden") {
-        recordPosition();
-        void savePosition();
-      }
-    }
-
-    window.addEventListener("scroll", trackPosition, { passive: true });
-    window.addEventListener("online", savePosition);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      mounted = false;
-      window.removeEventListener("scroll", trackPosition);
-      window.removeEventListener("online", savePosition);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.clearTimeout(timer);
-    };
-  }, [finishVisitRef, session]);
+  const { savedProgress, saveError } = useReadingProgress(userId, articleId, session, finishVisitRef);
 
   return (
     <>
@@ -180,16 +47,15 @@ function LibraryLink() {
   );
 }
 
-function ReaderArticle({ articleId }: { articleId: string }) {
-  const [result, setResult] = useState<SavedReadingSession | { error: string } | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const finishVisitRef = useRef<FinishVisit | null>(null);
+function ReaderArticle({ userId, articleId }: { userId: string; articleId: string }) {
+  const { result, retry, finishVisitRef } = useReaderSession(userId, articleId);
   const registerLogoutGuard = useOutletContext<RegisterLogoutGuard | null>();
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     currentLocation.pathname !== nextLocation.pathname && finishVisitRef.current !== null,
   );
 
-  useLayoutEffect(() => registerLogoutGuard?.(() => finishVisitRef.current?.(true) ?? true), [registerLogoutGuard]);
+  useLayoutEffect(() => registerLogoutGuard?.(() => finishVisitRef.current?.(true) ?? true),
+    [finishVisitRef, registerLogoutGuard]);
 
   useEffect(() => {
     if (blocker.state !== "blocked") return;
@@ -200,83 +66,20 @@ function ReaderArticle({ articleId }: { articleId: string }) {
       else blocker.reset();
     });
     return () => { active = false; };
-  }, [blocker]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const resourcePath = `reader/resources/${encodeURIComponent(articleId)}`;
-    let disposed = false;
-
-    async function openArticle() {
-      try {
-        const resource = await apiRequest<SavedResource>(resourcePath, { signal });
-        if (signal.aborted) return;
-        const { content } = resource;
-        if (resource.sourceType === "pdf") {
-          setResult({ error: "PDF upload is not ready" });
-          return;
-        }
-        if (!content?.trim()) {
-          setResult({ error: "This saved item doesn’t have a text copy to read here." });
-          return;
-        }
-        const checkpoint = await apiRequest<ReadingCheckpoint>(`${resourcePath}/resume`, { method: "POST" });
-        if (signal.aborted) {
-          await writeCheckpoint(checkpoint, checkpoint, true);
-          return;
-        }
-        // Leave a final-save handler in place even before the article mounts.
-        let closing: Promise<boolean> | undefined;
-        finishVisitRef.current = () => closing ??= writeCheckpoint(checkpoint, checkpoint, true).then(() => true, () => false);
-        setResult({ ...checkpoint, resource: { ...resource, content } });
-      } catch (error) {
-        if (!signal.aborted) {
-          setResult({ error: error instanceof ApiError && (error.status === 404 || error.status === 409)
-            ? error.message : "Couldn’t open this article. Try again." });
-        }
-      }
-    }
-
-    function leavePage() {
-      controller.abort();
-      void finishVisitRef.current?.(false);
-    }
-
-    function restorePage(event: PageTransitionEvent) {
-      if (!event.persisted) return;
-      void (finishVisitRef.current?.(false) ?? Promise.resolve()).then(() => {
-        if (disposed) return;
-        setResult(null);
-        setAttempt((previous) => previous + 1);
-      });
-    }
-
-    window.addEventListener("pagehide", leavePage);
-    window.addEventListener("pageshow", restorePage);
-    void openArticle();
-    return () => {
-      disposed = true;
-      window.removeEventListener("pagehide", leavePage);
-      window.removeEventListener("pageshow", restorePage);
-      leavePage();
-      finishVisitRef.current = null;
-    };
-  }, [articleId, attempt]);
+  }, [blocker, finishVisitRef]);
 
   return (
     <section className="min-w-0 flex-1 bg-library-background px-4 text-library-foreground md:px-8">
       <div className="mx-auto w-full max-w-[68ch]">
-        {result && "resource" in result ? <SavedArticle session={result} finishVisitRef={finishVisitRef} /> : (
+        {result && "resource" in result ? (
+          <SavedArticle key={result.id} userId={userId} articleId={articleId} session={result} finishVisitRef={finishVisitRef} />
+        ) : (
           <div className="pt-3">
             <LibraryLink />
             {result === null ? <p role="status" className="mt-8 text-sm">Opening article…</p> : (
               <div className="mt-8 space-y-4">
                 <p role="alert">{result.error}</p>
-                <Button variant="outline" size="sm" onClick={() => {
-                  setResult(null);
-                  setAttempt((previous) => previous + 1);
-                }}>Try again</Button>
+                <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
               </div>
             )}
           </div>
@@ -288,5 +91,6 @@ function ReaderArticle({ articleId }: { articleId: string }) {
 
 export default function ReaderPage() {
   const { articleId } = useParams<"articleId">();
-  return articleId ? <ReaderArticle key={articleId} articleId={articleId} /> : null;
+  const { user } = useAuth();
+  return user && articleId ? <ReaderArticle key={JSON.stringify([user.id, articleId])} userId={user.id} articleId={articleId} /> : null;
 }
