@@ -396,13 +396,14 @@ describe("ReaderSessionModel", () => {
       '<figure><img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" srcset="ignored" onerror="discard">' +
       '<img src="data:image/png;base64,AAAA"><figcaption>A bird in flight</figcaption></figure>';
     const saved = await auth(app.post(base)).send({ ...snapshot, content: article }).expect(201);
-    const resource = await auth(app.get(`${base}/${saved.body.id}`)).expect(200);
-    expect(resource.body).toMatchObject({
-      content: '<h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
-        '<a href="https://publisher.example/next">Next</a>.</p><figure>' +
-        '<img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" />' +
-        '<figcaption>A bird in flight</figcaption></figure>',
-    });
+    const expectedHtml = '<h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
+      '<a href="https://publisher.example/next">Next</a>.</p><figure>' +
+      '<img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" />' +
+      '<figcaption>A bird in flight</figcaption></figure>';
+    const [stored] = await db.select({ content: readerResources.content }).from(readerResources)
+      .where(eq(readerResources.id, saved.body.id));
+    expect(stored?.content).toBe(expectedHtml);
+    await auth(app.get(`${base}/${saved.body.id}`)).expect(200, { ...saved.body, content: expectedHtml });
   });
 
   it("fills in missing content and deletes the owned resource and checkpoints from the Library", async () => {

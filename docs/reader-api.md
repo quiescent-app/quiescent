@@ -15,7 +15,8 @@ The Reader stores sanitized article HTML on URL-backed resources. Requests requi
 | `GET /library` | Optional `sort` (`newest` or `oldest`), `type` (`article` or `pdf`), and `source` (domain or `Uploaded PDF`) | Returns all matching saved Reader resources and their progress. Sort uses the save date when specified and the last-opened date by default. |
 
 Send extracted article HTML containing readable text in `content`. The API
-sanitizes the HTML before storage. The Reader loads images from their publisher URLs.
+sanitizes the HTML before storage and returns the stored snapshot for rendering.
+The Reader loads images from their publisher URLs.
 
 Snapshot requests have a 512 KiB JSON body limit, including the serialized
 article and metadata. An oversized request returns `413`. URL normalization removes fragments before matching. Resource responses use `Cache-Control: no-store`. Invalid input returns `400`, missing authentication returns `401`, and missing or inaccessible resources return `404`.

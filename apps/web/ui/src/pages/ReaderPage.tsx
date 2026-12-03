@@ -30,7 +30,7 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
       <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
         <p className="mt-3 wrap-anywhere text-sm text-library-muted-foreground">{session.resource.sourceDomain}</p>
-        <ReaderHtml content={session.resource.content} />
+        <ReaderHtml sanitizedHtml={session.resource.content} />
       </article>
     </>
   );

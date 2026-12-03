@@ -5,7 +5,7 @@ import { readerResources, type ReaderResource } from "../schema/readerResource.s
 export type ReaderOwner = Readonly<{ userId: string }>;
 export type CreateReaderResourceInput = Pick<
   ReaderResource, "sourceType" | "title" | "url" | "sourceDomain"
-> & Partial<Pick<ReaderResource, "content">>;
+>;
 
 /** Saves and retrieves a user's saved articles and PDF resources. */
 export class ReaderResourceModel {
@@ -13,13 +13,13 @@ export class ReaderResourceModel {
   async create(owner: ReaderOwner, input: CreateReaderResourceInput): Promise<ReaderResource> {
     const [resource] = await database.insert(readerResources).values({
       userId: owner.userId, sourceType: input.sourceType, title: input.title,
-      url: input.url, sourceDomain: input.sourceDomain, content: input.content,
+      url: input.url, sourceDomain: input.sourceDomain,
     }).returning();
     if (!resource) throw new Error("Reader resource insert did not return a record");
     return resource;
   }
 
-  /** Resolves a normalized URL without replacing metadata on an existing resource. */
+  /** Saves sanitized HTML for a normalized URL, preserving any existing snapshot. */
   async resolveUrl(owner: ReaderOwner, input: { url: string; title: string; sourceDomain: string; content: string }) {
     const [created] = await database.insert(readerResources)
       .values({ ...input, userId: owner.userId, sourceType: "url" })
