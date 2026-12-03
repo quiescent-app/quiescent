@@ -24,7 +24,7 @@ const save: RequestHandler = async (req, res) => {
       typeof content !== "string" || !content.trim() || content.includes("\0")) {
     throw new AppError(HttpStatus.BAD_REQUEST, "Article title and content are required");
   }
-  const { resource, created } = await readerResourceService.resolveUrl(res.locals.userId, { url, title, content });
+  const { resource, created } = await readerResourceService.create(res.locals.userId, { url, title, content });
   res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json(metadata(resource));
 };
 

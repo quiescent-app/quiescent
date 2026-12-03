@@ -35,9 +35,13 @@ describe("ReaderSessionModel", () => {
   const resources = new ReaderResourceModel();
   const sessions = new ReaderSessionModel();
   const input = { sourceType: "url", url: "https://example.com/article", sourceDomain: "example.com", title: "Article" } as const;
+  const pdfInput = { sourceType: "pdf", title: "Pending PDF" } as const;
   const position = { progress: 45, scrollOffset: 2400, pageNumber: null } as const;
   const opening = { from: "not_started", to: "reading" } as const;
-  const createResource = () => resources.create(owner, input);
+  async function createResource(resource: Omit<typeof readerResources.$inferInsert, "userId"> = input, reader = owner) {
+    const [row] = await db.insert(readerResources).values({ ...resource, userId: reader.userId }).returning();
+    return row!;
+  }
   async function open(resourceId: string) {
     const visit = await sessions.open(owner, resourceId, opening);
     expect(visit).not.toBeNull();
@@ -173,8 +177,7 @@ describe("ReaderSessionModel", () => {
   });
 
   it.each(["pdf", "position"] as const)("should read and update owned sessions independently of source usability (%s)", async (kind) => {
-    const resource = await resources.create(owner, kind === "pdf"
-      ? { sourceType: "pdf", title: "PDF placeholder", url: null, sourceDomain: null } : input);
+    const resource = await createResource(kind === "pdf" ? pdfInput : input);
     const [visit] = await db.insert(readerSessions).values({ userId: owner.userId, resourceId: resource.id, pageNumber: 2 }).returning();
     expect(await sessions.open(owner, resource.id, opening)).toBeNull();
     expect(await sessions.findById(owner, visit!.id)).toEqual(visit);
@@ -246,8 +249,8 @@ describe("ReaderSessionModel", () => {
 
   it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
     const resource = await createResource();
-    const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
-    await resources.create(other, input);
+    const pdf = await createResource(pdfInput);
+    await createResource(input, other);
     await db.insert(articles).values([
       { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
         content: "private article content", readingProgress: 25 },
@@ -357,6 +360,8 @@ describe("ReaderSessionModel", () => {
 
     await app.post(base).send({ url }).expect(401);
     await auth(app.post(base)).send({ url, content }).expect(400);
+    await auth(app.post(base)).send({ url, title: " \t", content }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content: " \t" }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content, userId: other.userId }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content: "a".repeat(512 * 1024) }).expect(413);
     await auth(app.post("/api/reader/resources/resolve")).send({ url }).expect(404);
@@ -492,7 +497,7 @@ describe("ReaderSessionModel", () => {
       { ...input, userId: other.userId, url: "https://private.example/story", sourceDomain: "private.example", title: "Private" },
     ]);
     const resource = await createResource();
-    const pdf = await resources.create(owner, { sourceType: "pdf", title: "Pending PDF", url: null, sourceDomain: null });
+    const pdf = await createResource(pdfInput);
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const get = (query: Record<string, string>) =>

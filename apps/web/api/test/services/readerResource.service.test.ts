@@ -1,5 +1,3 @@
-import { NeonDbError } from "@neondatabase/serverless";
-import { DrizzleQueryError } from "drizzle-orm/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppError, HttpStatus } from "../../errors/appError.js";
@@ -18,18 +16,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../model/readerResource.model.js", () => ({ readerResourceModel: mocks.readerResourceModel }));
 
-function databaseError(code: string, constraint: string): NeonDbError {
-  return Object.assign(Object.create(NeonDbError.prototype) as NeonDbError, { code, constraint });
-}
-
 describe("ReaderResourceService", () => {
   const userId = "00000000-0000-4000-8000-000000000001";
   const owner = { userId };
-  const input = { url: "https://example.com/article", title: "Article" };
+  const input = { url: "https://example.com/article", title: "Article", content: "  Article text.\n" };
   const resource: ReaderResource = {
     id: "00000000-0000-4000-8000-000000000002",
     userId, sourceType: "url", ...input, sourceDomain: "example.com",
-    pdfObjectReference: null, content: null, status: "not_started", lastAccessedAt: null,
+    pdfObjectReference: null, status: "not_started", lastAccessedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
   };
   let service: ReaderResourceService;
@@ -37,12 +31,12 @@ describe("ReaderResourceService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     service = new ReaderResourceService();
-    mocks.readerResourceModel.create.mockResolvedValue(resource);
+    mocks.readerResourceModel.create.mockResolvedValue({ resource, created: true });
   });
 
   it("should export a service instance and return the created resource", async () => {
     expect(readerResourceService).toBeInstanceOf(ReaderResourceService);
-    await expect(service.create(userId, input)).resolves.toBe(resource);
+    await expect(service.create(userId, input)).resolves.toEqual({ resource, created: true });
   });
 
   it.each([
@@ -51,9 +45,9 @@ describe("ReaderResourceService", () => {
     ["https://Sub.Example.com:8443/a", "https://sub.example.com:8443/a", "sub.example.com"],
     ["https://例え.jp/article", "https://xn--r8jz45g.jp/article", "xn--r8jz45g.jp"],
   ])("should normalize %s and derive its source domain", async (original, url, sourceDomain) => {
-    await service.create(userId, { url: original, title: "  Article  " });
+    await service.create(userId, { ...input, url: original, title: "  Article  " });
     expect(mocks.readerResourceModel.create).toHaveBeenCalledExactlyOnceWith(owner, {
-      sourceType: "url", url, sourceDomain, title: "Article",
+      ...input, url, sourceDomain,
     });
   });
 
@@ -91,32 +85,21 @@ describe("ReaderResourceService", () => {
     }));
   });
 
-  it.each(["", "   ", "\t\n", null, undefined, 123])("should reject an invalid title: %s", async (title) => {
-    await expect(service.create(userId, { ...input, title: title as string })).rejects.toMatchObject({
-      statusCode: HttpStatus.BAD_REQUEST,
-    });
-    expect(mocks.readerResourceModel.create).not.toHaveBeenCalled();
-  });
-
   it("should allow nonempty titles without adding a length restriction", async () => {
     const title = "Article".repeat(1000);
     await service.create(userId, { ...input, title });
     expect(mocks.readerResourceModel.create).toHaveBeenCalledWith(owner, expect.objectContaining({ title }));
   });
 
-  it.each([false, true])("should translate a URL uniqueness violation to 409 (wrapped: %s)", async (wrapped) => {
-    const cause = databaseError("23505", "reader_user_url_unique");
-    mocks.readerResourceModel.create.mockRejectedValue(wrapped ? new DrizzleQueryError("insert", [], cause) : cause);
+  it("should return a conflict when the model could not save or find the resource", async () => {
+    mocks.readerResourceModel.create.mockResolvedValue(null);
     await expect(service.create(userId, input)).rejects.toMatchObject({
-      name: "AppError", statusCode: HttpStatus.CONFLICT, message: "Reader resource already exists",
+      name: "AppError", statusCode: HttpStatus.CONFLICT, message: "Reader resource could not be resolved",
     });
   });
 
-  it.each([
-    new Error("Database unavailable"),
-    databaseError("23505", "unrelated_constraint"),
-    new DrizzleQueryError("insert", [], databaseError("23503", "reader_resources_user_id_users_id_fk")),
-  ])("should propagate unrelated creation errors", async (error) => {
+  it("should propagate database errors", async () => {
+    const error = new Error("Database unavailable");
     mocks.readerResourceModel.create.mockRejectedValue(error);
     await expect(service.create(userId, input)).rejects.toBe(error);
   });
