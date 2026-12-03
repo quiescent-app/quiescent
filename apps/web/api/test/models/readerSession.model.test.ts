@@ -370,16 +370,44 @@ describe("ReaderSessionModel", () => {
     expect(saved.body).not.toHaveProperty("userId");
     const id = saved.body.id;
     const read = await auth(app.get(`${base}/${id}`)).expect(200).expect("Cache-Control", "no-store");
-    expect(read.body).toEqual({ ...saved.body, content });
+    expect(read.body).toEqual({ ...saved.body, content, contentFormat: "text" });
     await auth(app.get(`${base}/by-url`)).query({ url: `${url}#end` }).expect(200, saved.body);
     await auth(app.get(`${base}/by-url`)).query({ url }).set("Authorization", `Bearer ${otherToken}`).expect(404);
     await auth(app.get(`${base}/${id}`), otherToken).expect(404);
     await auth(app.get(`${base}/by-url`)).query({ url: "file:///example" }).expect(400);
     await auth(app.get(`${base}/bad-id`)).expect(400);
-    await auth(app.post(base)).send({ url, title: "Replacement", content: "Replacement text." }).expect(200, saved.body);
+    await auth(app.post(base)).send({
+      url, title: "Replacement", content: "<p>Replacement HTML.</p>", contentFormat: "html",
+    }).expect(200, saved.body);
+    await auth(app.get(`${base}/${id}`)).expect(200, read.body);
   });
 
-  it("fills in missing text and deletes the owned resource and checkpoints from the Library", async () => {
+  it("sanitizes article HTML before storing it and rejects empty or unknown formats", async () => {
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
+    const base = "/reader/resources";
+    const snapshot = { url: "https://publisher.example/story", title: "Article", contentFormat: "html" };
+
+    await auth(app.post(base)).send({ ...snapshot, contentFormat: "markdown", content: "Story." }).expect(400);
+    await auth(app.post(base)).send({ ...snapshot, content: "<p>&nbsp;</p><script>discard</script>" }).expect(400);
+    const article = '<h1>Headline</h1><p style="display:none" onclick="discard">Read <strong>this</strong>. ' +
+      '<a href="javascript:void(0)">Bad link</a> and <a href="https://publisher.example/next">Next</a>.</p>' +
+      '<form><input value="discard"></form><script>discard</script><iframe src="https://other.example"></iframe>' +
+      '<figure><img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" srcset="ignored" onerror="discard">' +
+      '<img src="data:image/png;base64,AAAA"><figcaption>A bird in flight</figcaption></figure>';
+    const saved = await auth(app.post(base)).send({ ...snapshot, content: article }).expect(201);
+    const resource = await auth(app.get(`${base}/${saved.body.id}`)).expect(200);
+    expect(resource.body).toMatchObject({
+      contentFormat: "html",
+      content: '<h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
+        '<a href="https://publisher.example/next">Next</a>.</p><figure>' +
+        '<img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" />' +
+        '<figcaption>A bird in flight</figcaption></figure>',
+    });
+  });
+
+  it("fills in missing content and deletes the owned resource and checkpoints from the Library", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
     await sessions.updateProgress(owner, visit.id, position, 0);
@@ -392,10 +420,12 @@ describe("ReaderSessionModel", () => {
     const path = `/reader/resources/${resource.id}`;
     const lookup = () => auth(app.get("/reader/resources/by-url")).query({ url: input.url });
     expect((await lookup().expect(200)).body).toMatchObject({ id: resource.id, hasContent: false });
-    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null, contentFormat: "text" });
+    const content = "<p>Saved <strong>article</strong>.</p>";
     expect((await auth(app.post("/reader/resources"))
-      .send({ url: input.url, title: "New title", content: "Saved text." }).expect(200)).body)
+      .send({ url: input.url, title: "New title", content, contentFormat: "html" }).expect(200)).body)
       .toMatchObject({ id: resource.id, title: input.title, status: "reading", hasContent: true });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content, contentFormat: "html" });
     expect(await sessions.findById(owner, visit.id)).toMatchObject(position);
     const list = () => auth(app.get("/library"));
     expect((await list().expect(200)).body).toHaveLength(1);

@@ -20,6 +20,7 @@ export interface SavedResource {
   sourceDomain: string | null;
   sourceType: "url" | "pdf";
   content: string | null;
+  contentFormat?: "text" | "html";
 }
 
 export interface SavedReadingSession extends ReadingCheckpoint {

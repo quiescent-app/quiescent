@@ -32,7 +32,7 @@ export function useReaderSession(userId: string, articleId: string) {
           return;
         }
         if (!content?.trim()) {
-          setResult({ error: "This saved item doesn’t have a text copy to read here." });
+          setResult({ error: "This saved item doesn’t have a saved copy to read here." });
           return;
         }
 
