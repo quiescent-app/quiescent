@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
+import { ReaderHtml } from "@/components/reader/ReaderHtml";
 import { Button } from "@/components/ui/button";
 import { useReaderSession } from "@/hooks/useReaderSession";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
@@ -29,11 +30,7 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
       <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
         <p className="mt-3 wrap-anywhere text-sm text-library-muted-foreground">{session.resource.sourceDomain}</p>
-        <div className="mt-8 space-y-5 wrap-anywhere font-serif text-lg leading-8">
-          {session.resource.content.trim().split(/\n\s*\n/).map((paragraph, index) => (
-            <p key={index} className="whitespace-pre-line">{paragraph}</p>
-          ))}
-        </div>
+        <ReaderHtml sanitizedHtml={session.resource.content} />
       </article>
     </>
   );
