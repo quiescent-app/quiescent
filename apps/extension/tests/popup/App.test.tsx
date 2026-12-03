@@ -63,13 +63,15 @@ describe("popup auth handoff", () => {
     await screen.findByRole("alert");
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
-  it("handles a duplicate returned when saving", async () => {
-    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" }).mockResolvedValueOnce({ ok: true, result: "already-saved" });
+  it("explains when Readability cannot find an article", async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" });
+    captureContent.mockResolvedValue({ ok: false, url: "https://example.com/story" });
     render(<App />);
     const save = await screen.findByRole("button", { name: "Add to Quiescent" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     fireEvent.click(save);
-    expect((await screen.findByRole("button", { name: "Already saved" })).hasAttribute("disabled")).toBe(true);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "No readable article was found on this page.");
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
   it("allows saving when the status lookup fails and reports a failed save", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: false });

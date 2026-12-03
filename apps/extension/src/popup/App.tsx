@@ -14,7 +14,7 @@ type ProgressState =
 type PageState = "loading" | "ready" | "unsupported" | "unavailable";
 type SessionState = "loading" | "signed-out" | "signed-in";
 type SaveState = "ready" | "saving" | "saved" | "already-saved" | "error";
-type ArticleReply = { ok: boolean; result?: "saved" | "not-saved" | "already-saved"; authRequired?: boolean };
+type ArticleReply = { ok: boolean; result?: "saved" | "not-saved"; authRequired?: boolean };
 
 const progressUnavailableMessage =
   "Reading progress isn't available on this page. Try a regular website instead.";
@@ -23,6 +23,7 @@ const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
 function App() {
   const [sessionState, setSessionState] = useState<SessionState>("loading");
   const [saveState, setSaveState] = useState<SaveState>("ready");
+  const [saveError, setSaveError] = useState("Could not save. Try again.");
   const [checkFailed, setCheckFailed] = useState(false);
   const [pageState, setPageState] = useState<PageState>("loading");
   const [article, setArticle] = useState<ArticlePreview | null>(null);
@@ -154,25 +155,39 @@ function App() {
     const tabId = articleTabId.current;
     const version = ++requestVersion.current;
     setSaveState("saving");
+    setSaveError("Could not save. Try again.");
     setCheckFailed(false);
     try {
       if (tabId === null) throw new Error("Page unavailable");
       const captured = await chrome.tabs.sendMessage(tabId, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 }) as ArticleContentResponse | undefined;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
-      if (!captured?.ok || typeof captured.content !== "string" ||
+      if (!captured ||
         previewFromTab({ url: captured.url } as chrome.tabs.Tab)?.url !== article.url) {
         throw new Error("Page changed or content unavailable");
       }
-      const reply = await chrome.runtime.sendMessage({ type: "SAVE_ARTICLE", article: { title: article.title, url: article.url, content: captured.content } }) as ArticleReply;
+      if (!captured.ok) {
+        setSaveError("No readable article was found on this page.");
+        setSaveState("error");
+        return;
+      }
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
+      if (activeTab?.id !== tabId || previewFromTab(activeTab)?.url !== article.url ||
+        typeof captured.content !== "string") {
+        throw new Error("Page changed or content unavailable");
+      }
+      const reply = await chrome.runtime.sendMessage({
+        type: "SAVE_ARTICLE",
+        article: { title: captured.title?.trim() || article.title, url: article.url, content: captured.content },
+      }) as ArticleReply;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
       if (reply.authRequired) {
         setSessionState("signed-out");
         setSaveState("ready");
         return;
       }
-      if (!reply.ok || !reply.result) throw new Error("Save failed");
-      if (reply.result !== "saved" && reply.result !== "already-saved") throw new Error("Save failed");
-      setSaveState(reply.result);
+      if (!reply.ok || reply.result !== "saved") throw new Error("Save failed");
+      setSaveState("saved");
     } catch {
       if (pageKey === currentPageKey.current && version === requestVersion.current) setSaveState("error");
     }
@@ -217,7 +232,7 @@ function App() {
             </article>
             <button className="save-button" disabled={sessionState !== "signed-in" || isChecking || saveState === "saving" || saveState === "saved" || saveState === "already-saved"} onClick={() => void handleSave()} type="button">{isChecking ? "Checking..." : saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : saveState === "already-saved" ? "Already saved" : "Add to Quiescent"}</button>
             {checkFailed && <p className="save-hint status-error" role="status">Could not check saved status. You can still try saving.</p>}
-            {saveState === "error" && <p className="save-hint status-error" role="alert">Could not save. Try again.</p>}
+            {saveState === "error" && <p className="save-hint status-error" role="alert">{saveError}</p>}
           </>
         )}
       </section>
