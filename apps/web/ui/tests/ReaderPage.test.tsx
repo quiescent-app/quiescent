@@ -16,7 +16,6 @@ const resource = {
   title: "Saved article",
   sourceDomain: "example.com",
   sourceType: "url",
-  content: "First paragraph.\n\n<script>Plain text</script>",
 };
 
 function renderReader() {
@@ -36,21 +35,10 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-it("renders older plain-text saves as text", async () => {
-  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-  vi.mocked(apiRequest).mockResolvedValueOnce(resource);
-  renderReader();
-
-  expect(await screen.findByText("First paragraph.")).toBeVisible();
-  expect(screen.getByText("<script>Plain text</script>")).toBeVisible();
-  expect(document.querySelector("article script")).toBeNull();
-});
-
 it("renders sanitized formatting and preserves captions when publisher images fail", async () => {
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   vi.mocked(apiRequest).mockResolvedValueOnce({
     ...resource,
-    contentFormat: "html",
     content: '<h2>Section heading</h2><p>Some <strong>formatted</strong> text. ' +
       '<a href="https://example.com/more">Read more</a><a href="javascript:void(0)">Unsafe link</a></p>' +
       '<figure><img src="https://example.com/bird.png" alt="A bird" width="640" height="360" onerror="discard">' +

@@ -30,13 +30,7 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
       <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
         <p className="mt-3 wrap-anywhere text-sm text-library-muted-foreground">{session.resource.sourceDomain}</p>
-        {session.resource.contentFormat === "html" ? <ReaderHtml content={session.resource.content} /> : (
-          <div className="mt-8 space-y-5 wrap-anywhere font-serif text-lg leading-8">
-            {session.resource.content.trim().split(/\n\s*\n/).map((paragraph, index) => (
-              <p key={index} className="whitespace-pre-line">{paragraph}</p>
-            ))}
-          </div>
-        )}
+        <ReaderHtml content={session.resource.content} />
       </article>
     </>
   );

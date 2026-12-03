@@ -353,7 +353,7 @@ describe("ReaderSessionModel", () => {
     const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
     const base = "/reader/resources";
     const url = "https://example.com/story?edition=1";
-    const content = "First paragraph. ".repeat(1500);
+    const content = "<p>First paragraph.</p>".repeat(1500);
 
     await app.post(base).send({ url }).expect(401);
     await auth(app.post(base)).send({ url, content }).expect(400);
@@ -370,26 +370,25 @@ describe("ReaderSessionModel", () => {
     expect(saved.body).not.toHaveProperty("userId");
     const id = saved.body.id;
     const read = await auth(app.get(`${base}/${id}`)).expect(200).expect("Cache-Control", "no-store");
-    expect(read.body).toEqual({ ...saved.body, content, contentFormat: "text" });
+    expect(read.body).toEqual({ ...saved.body, content });
     await auth(app.get(`${base}/by-url`)).query({ url: `${url}#end` }).expect(200, saved.body);
     await auth(app.get(`${base}/by-url`)).query({ url }).set("Authorization", `Bearer ${otherToken}`).expect(404);
     await auth(app.get(`${base}/${id}`), otherToken).expect(404);
     await auth(app.get(`${base}/by-url`)).query({ url: "file:///example" }).expect(400);
     await auth(app.get(`${base}/bad-id`)).expect(400);
     await auth(app.post(base)).send({
-      url, title: "Replacement", content: "<p>Replacement HTML.</p>", contentFormat: "html",
+      url, title: "Replacement", content: "<p>Replacement HTML.</p>",
     }).expect(200, saved.body);
     await auth(app.get(`${base}/${id}`)).expect(200, read.body);
   });
 
-  it("sanitizes article HTML before storing it and rejects empty or unknown formats", async () => {
+  it("sanitizes article HTML before storing it and rejects snapshots without readable content", async () => {
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
     const base = "/reader/resources";
-    const snapshot = { url: "https://publisher.example/story", title: "Article", contentFormat: "html" };
+    const snapshot = { url: "https://publisher.example/story", title: "Article" };
 
-    await auth(app.post(base)).send({ ...snapshot, contentFormat: "markdown", content: "Story." }).expect(400);
     await auth(app.post(base)).send({ ...snapshot, content: "<p>&nbsp;</p><script>discard</script>" }).expect(400);
     const article = '<h1>Headline</h1><p style="display:none" onclick="discard">Read <strong>this</strong>. ' +
       '<a href="javascript:void(0)">Bad link</a> and <a href="https://publisher.example/next">Next</a>.</p>' +
@@ -399,7 +398,6 @@ describe("ReaderSessionModel", () => {
     const saved = await auth(app.post(base)).send({ ...snapshot, content: article }).expect(201);
     const resource = await auth(app.get(`${base}/${saved.body.id}`)).expect(200);
     expect(resource.body).toMatchObject({
-      contentFormat: "html",
       content: '<h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
         '<a href="https://publisher.example/next">Next</a>.</p><figure>' +
         '<img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" />' +
@@ -420,12 +418,12 @@ describe("ReaderSessionModel", () => {
     const path = `/reader/resources/${resource.id}`;
     const lookup = () => auth(app.get("/reader/resources/by-url")).query({ url: input.url });
     expect((await lookup().expect(200)).body).toMatchObject({ id: resource.id, hasContent: false });
-    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null, contentFormat: "text" });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null });
     const content = "<p>Saved <strong>article</strong>.</p>";
     expect((await auth(app.post("/reader/resources"))
-      .send({ url: input.url, title: "New title", content, contentFormat: "html" }).expect(200)).body)
+      .send({ url: input.url, title: "New title", content }).expect(200)).body)
       .toMatchObject({ id: resource.id, title: input.title, status: "reading", hasContent: true });
-    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content, contentFormat: "html" });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content });
     expect(await sessions.findById(owner, visit.id)).toMatchObject(position);
     const list = () => auth(app.get("/library"));
     expect((await list().expect(200)).body).toHaveLength(1);

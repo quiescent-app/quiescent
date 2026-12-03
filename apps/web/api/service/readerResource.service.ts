@@ -48,12 +48,11 @@ export class ReaderResourceService {
     }
   }
 
-  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string; contentFormat?: ReaderResource["contentFormat"] }) {
+  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string }) {
     const url = normalizeReaderUrl(input.url);
-    const contentFormat = input.contentFormat ?? "text";
-    const content = contentFormat === "html" ? sanitizeReaderHtml(input.content) : input.content;
+    const content = sanitizeReaderHtml(input.content);
     const result = await readerResourceModel.resolveUrl({ userId }, {
-      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content, contentFormat,
+      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content,
     });
     if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
     return result;
