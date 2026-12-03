@@ -1,0 +1,22 @@
+import type { SaveArticleInput } from "../../types/article";
+import { errorMessage } from "../api/apiClient";
+import { authenticatedRequest } from "./authService";
+
+export async function checkArticle(url: string): Promise<"saved" | "not-saved"> {
+  const query = new URLSearchParams({ url });
+  const response = await authenticatedRequest(`/articles/by-url?${query}`, { method: "GET" });
+  if (response.status === 404) return "not-saved";
+  if (!response.ok) throw new Error(await errorMessage(response));
+  return "saved";
+}
+
+export async function saveArticle(article: SaveArticleInput): Promise<"saved" | "already-saved"> {
+  const response = await authenticatedRequest("/articles", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(article),
+  });
+  if (response.status === 409) return "already-saved";
+  if (!response.ok) throw new Error(await errorMessage(response));
+  return "saved";
+}
