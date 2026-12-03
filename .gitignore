@@ -29,8 +29,13 @@ yarn-error.log*
 # Vite cache
 .vite/
 
-# Drizzle migrations
-drizzle/
-
 # Generated test database schema
 apps/web/api/test/database/schema.sql
+
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfstate.lock.info
+*.tfvars
+# Local Netlify folder
+.netlify

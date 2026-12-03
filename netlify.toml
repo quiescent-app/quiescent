@@ -1,0 +1,29 @@
+[build]
+  base = "."
+  command = "pnpm --filter @quiescent/api build && pnpm --filter @quiescent/web build"
+  publish = "apps/web/ui/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  VITE_API_BASE_URL = "https://quiescent-staging.netlify.app/api"
+
+# Both projects use Netlify's production context; the Git branch selects the API.
+[context.main.environment]
+  VITE_API_BASE_URL = "https://quiescent.app/api"
+
+[functions]
+  directory = "apps/web/api/netlify/functions"
+  node_bundler = "nft"
+  external_node_modules = ["argon2", "sharp"]
+  included_files = ["package.json"]
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
