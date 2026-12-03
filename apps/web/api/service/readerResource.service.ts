@@ -4,7 +4,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
-import { sanitizeReaderHtml } from "../utils/readerHtml.js";
+import { sanitizeReaderHtml } from "../utils/reader.utils.js";
 
 export interface CreateReaderResourceRequest {
   url: string;
