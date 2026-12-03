@@ -1,6 +1,3 @@
-import { NeonDbError } from "@neondatabase/serverless";
-import { DrizzleQueryError } from "drizzle-orm/errors";
-
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
@@ -8,6 +5,7 @@ import type { ReaderResource } from "../schema/readerResource.schema.js";
 export interface CreateReaderResourceRequest {
   url: string;
   title: string;
+  content: string;
 }
 
 function normalizeReaderUrl(value: string): URL {
@@ -27,29 +25,7 @@ function normalizeReaderUrl(value: string): URL {
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
     const url = normalizeReaderUrl(input.url);
-    if (typeof input.title !== "string" || !input.title.trim()) {
-      throw new AppError(HttpStatus.BAD_REQUEST, "Resource title must not be empty");
-    }
-
-    try {
-      return await readerResourceModel.create({ userId }, {
-        sourceType: "url",
-        url: url.toString(),
-        sourceDomain: url.hostname,
-        title: input.title.trim(),
-      });
-    } catch (error) {
-      const cause = error instanceof DrizzleQueryError ? error.cause : error;
-      if (cause instanceof NeonDbError && cause.code === "23505" && cause.constraint === "reader_user_url_unique") {
-        throw new AppError(HttpStatus.CONFLICT, "Reader resource already exists");
-      }
-      throw error;
-    }
-  }
-
-  async resolveUrl(userId: string, input: CreateReaderResourceRequest & { content: string }) {
-    const url = normalizeReaderUrl(input.url);
-    const result = await readerResourceModel.resolveUrl({ userId }, {
+    const result = await readerResourceModel.create({ userId }, {
       url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
     });
     if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
