@@ -1,5 +1,5 @@
-import { ArrowLeft, CircleCheck, Turtle, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ArrowLeft, CircleCheck, Maximize2, Minimize2, Turtle, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
@@ -12,6 +12,8 @@ import type { FinishReadingVisit, SavedReadingSession } from "@/types/reader";
 
 import "./reader-page.css";
 
+const END_TOLERANCE_PX = 1;
+
 function SavedArticle({ userId, articleId, session, finishVisitRef }: {
   userId: string;
   articleId: string;
@@ -19,15 +21,111 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
   finishVisitRef: RefObject<FinishReadingVisit | null>;
 }) {
   const [toolbarVisible, setToolbarVisible] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null);
   const [finished, setFinished] = useState(session.resource.status === "finished");
   const [dismissed, setDismissed] = useState(false);
   const [markingFinished, setMarkingFinished] = useState(false);
   const [finishError, setFinishError] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
-  const { progress, atEnd, saveError } = useReadingProgress(
+  const fullscreenOwner = useRef(false);
+  const fullscreenPending = useRef(false);
+  const focusControlRef = useRef<HTMLButtonElement>(null);
+  const focusAnchor = useRef<{ element: Element; offset: number } | null>(null);
+  const lastFullscreenAnchor = useRef<{ element: Element; offset: number } | null>(null);
+  const { progress, atEnd, saveError, measurePosition } = useReadingProgress(
     userId, articleId, session, finishVisitRef, articleRef, setToolbarVisible,
   );
+
+  const captureFullscreenAnchor = useCallback(() => {
+    const article = articleRef.current;
+    const strip = progressRef.current;
+    if (article && strip) {
+      const line = strip.getBoundingClientRect().bottom;
+      const blocks = article.querySelectorAll("h1, h2, h3, h4, p, li, pre, figure, table");
+      const element = Array.from(blocks).find((block) => block.getBoundingClientRect().bottom > line) ?? article;
+      focusAnchor.current = { element, offset: element.getBoundingClientRect().top - line };
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const anchor = focusAnchor.current;
+    const strip = progressRef.current;
+    if (!anchor || !strip) return;
+    focusAnchor.current = null;
+    const delta = anchor.element.getBoundingClientRect().top - strip.getBoundingClientRect().bottom - anchor.offset;
+    if (Math.abs(delta) > END_TOLERANCE_PX) window.scrollTo(0, Math.max(0, window.scrollY + delta));
+    measurePosition();
+    if (fullscreen) {
+      captureFullscreenAnchor();
+      lastFullscreenAnchor.current = focusAnchor.current;
+      focusAnchor.current = null;
+    }
+  }, [captureFullscreenAnchor, fullscreen, measurePosition]);
+
+  useEffect(() => {
+    let active = false;
+    const root = document.documentElement;
+    function rememberFullscreenAnchor() {
+      if (!fullscreenOwner.current || document.fullscreenElement !== root || focusAnchor.current) return;
+      captureFullscreenAnchor();
+      lastFullscreenAnchor.current = focusAnchor.current;
+      focusAnchor.current = null;
+    }
+
+    function syncFullscreen() {
+      const entered = fullscreenOwner.current && document.fullscreenElement === root;
+      if (entered === active) return;
+
+      if (!entered) focusAnchor.current ??= lastFullscreenAnchor.current;
+      active = entered;
+      setFullscreen(entered);
+      setToolbarVisible(true);
+      if (!entered) {
+        fullscreenOwner.current = false;
+        lastFullscreenAnchor.current = null;
+        focusControlRef.current?.focus({ preventScroll: true });
+      }
+    }
+
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    window.addEventListener("scroll", rememberFullscreenAnchor, { passive: true });
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      window.removeEventListener("scroll", rememberFullscreenAnchor);
+      if (fullscreenOwner.current && document.fullscreenElement === root) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      fullscreenOwner.current = false;
+    };
+  }, [captureFullscreenAnchor]);
+
+  async function toggleFullscreen() {
+    if (fullscreenPending.current) return;
+    const root = document.documentElement;
+    fullscreenPending.current = true;
+    setFullscreenError(null);
+    captureFullscreenAnchor();
+    try {
+      if (fullscreen) {
+        await document.exitFullscreen();
+      } else {
+        fullscreenOwner.current = true;
+        await root.requestFullscreen({ navigationUI: "hide" });
+        // The Reader may have closed before the browser finished the transition.
+        if (!fullscreenOwner.current && document.fullscreenElement === root) {
+          await document.exitFullscreen();
+        }
+      }
+    } catch {
+      if (!fullscreen) fullscreenOwner.current = false;
+      focusAnchor.current = null;
+      setFullscreenError(fullscreen ? "Couldn’t exit fullscreen. Try again." : "Couldn’t enter fullscreen. Try again.");
+    } finally {
+      fullscreenPending.current = false;
+    }
+  }
 
   async function markAsFinished(trigger: HTMLButtonElement) {
     if (finished || markingFinished) return;
@@ -46,9 +144,13 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
   }
 
   const showPrompt = atEnd && !finished && !dismissed;
-  const showToolbar = toolbarVisible || Boolean(saveError) || finishError;
+  const showToolbar = toolbarVisible || Boolean(saveError || fullscreenError) || finishError;
+  const fullscreenAvailable = typeof document.documentElement.requestFullscreen === "function" && document.fullscreenEnabled !== false;
+  const FullscreenIcon = fullscreen ? Minimize2 : Maximize2;
+  const fullscreenLabel = fullscreen ? "Exit fullscreen" : "Enter fullscreen";
+
   return (
-    <div className="reader-view">
+    <div className="reader-view" data-fullscreen={fullscreen || undefined}>
       <div className="reader-top">
         <div
           ref={progressRef}
@@ -80,8 +182,21 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
                   <CircleCheck aria-hidden="true" /> <span className="hidden sm:inline">Mark as finished</span>
                 </button>
               )}
+              {fullscreenAvailable && (
+                <button
+                  ref={focusControlRef}
+                  className="reader-toolbar-control"
+                  type="button"
+                  aria-label={fullscreenLabel}
+                  title={fullscreenLabel}
+                  onClick={() => void toggleFullscreen()}
+                >
+                  <FullscreenIcon aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
+          {fullscreenError && <p role="alert" className="reader-notice">{fullscreenError}</p>}
           {saveError === "retry" && <p role="alert" className="reader-notice">Couldn’t save your position yet. Keep this article open and scroll to try again.</p>}
           {saveError === "conflict" && <p role="alert" className="reader-notice">Your saved position changed. Reopen this article from the Library.</p>}
           {saveError === "exit" && <p role="alert" className="reader-notice">Couldn’t save your place before leaving. Try again.</p>}

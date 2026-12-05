@@ -1,3 +1,11 @@
+.workspace:has(.reader-view[data-fullscreen]) {
+  --workspace-header: 0px;
+}
+
+.workspace:has(.reader-view[data-fullscreen]) > :is(.workspace-header, [data-slot="sidebar"]) {
+  display: none;
+}
+
 .reader-top {
   position: sticky;
   inset-block-start: var(--workspace-header, 0px);

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { ApiError } from "@/api/http";
 import { writeCheckpoint } from "@/service/reader.service";
@@ -20,6 +20,9 @@ export function useReadingProgress(
   const [progress, setProgress] = useState(session.progress);
   const [atEnd, setAtEnd] = useState(false);
   const [saveError, setSaveError] = useState<"retry" | "conflict" | "exit" | null>(null);
+
+  const measurePositionRef = useRef<(() => void) | null>(null);
+  const measurePosition = useCallback(() => measurePositionRef.current?.(), []);
 
   useLayoutEffect(() => {
     window.scrollTo(0, session.scrollOffset ?? 0);
@@ -109,6 +112,7 @@ export function useReadingProgress(
 
     const trackPosition = () => queuePosition(true);
     const measurePosition = () => queuePosition(false);
+    measurePositionRef.current = measurePosition;
 
     finishVisitRef.current = (capturePosition) => {
       if (ended) return Promise.resolve(true);
@@ -146,6 +150,7 @@ export function useReadingProgress(
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       mounted = false;
+      measurePositionRef.current = null;
       observer?.disconnect();
       window.removeEventListener("scroll", trackPosition);
       window.removeEventListener("resize", measurePosition);
@@ -155,5 +160,5 @@ export function useReadingProgress(
     };
   }, [articleId, articleRef, finishVisitRef, session, setToolbarVisible, userId]);
 
-  return { progress, atEnd, saveError };
+  return { progress, atEnd, saveError, measurePosition };
 }
