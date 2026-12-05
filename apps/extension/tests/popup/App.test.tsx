@@ -5,13 +5,18 @@ import App from "../../src/popup/App";
 const sendMessage = vi.fn();
 const query = vi.fn();
 const captureContent = vi.fn();
+const startProgress = vi.fn();
+const addRuntimeListener = vi.fn();
 const activatedListeners = new Set<() => void>();
 beforeEach(() => {
   sendMessage.mockReset(); query.mockReset(); activatedListeners.clear();
+  startProgress.mockReset().mockResolvedValue({ ok: true, progress: 36 });
+  addRuntimeListener.mockReset();
   captureContent.mockReset().mockResolvedValue({ ok: true, url: "https://example.com/story#section", content: "<article><h1>Story</h1></article>" });
   sendMessage.mockResolvedValue({ ok: true, result: { authenticated: false } });
   query.mockResolvedValue([{ id: 7, title: "Story", url: "https://example.com/story" }]);
-  vi.stubGlobal("chrome", { runtime: { id: "abcdefghijklmnopabcdefghijklmnop", sendMessage, onMessage: { addListener: vi.fn(), removeListener: vi.fn() } }, tabs: { query, sendMessage: captureContent, onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } });
+  vi.stubGlobal("chrome", { runtime: { id: "abcdefghijklmnopabcdefghijklmnop", sendMessage, onMessage: { addListener: addRuntimeListener, removeListener: vi.fn() } }, tabs: { query, sendMessage: (tabId: number, message: { type: string }, options: unknown) =>
+    (message.type === "START_READING_PROGRESS" ? startProgress : captureContent)(tabId, message, options), onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -135,5 +140,34 @@ describe("popup auth handoff", () => {
       finishCapture({ ok: true, url: "https://example.com/story", content: "<p>Story</p>" });
     });
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
+  });
+});
+
+describe("popup reading progress", () => {
+  it("shows and updates progress without requiring a click", async () => {
+    render(<App />);
+    const bar = await screen.findByRole("progressbar", { name: "Reading progress" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("36");
+    expect(startProgress).toHaveBeenCalledWith(7, { type: "START_READING_PROGRESS" }, { frameId: 0 });
+
+    const listener = addRuntimeListener.mock.calls[0][0];
+    const update = { type: "READING_PROGRESS_UPDATE", url: "https://example.com/story", progress: 58 };
+    act(() => { listener(update, { tab: { id: 7 }, frameId: 2 }); });
+    expect(bar.getAttribute("aria-valuenow")).toBe("36");
+    act(() => { listener(update, { tab: { id: 7 }, frameId: 0 }); });
+    expect(bar.getAttribute("aria-valuenow")).toBe("58");
+  });
+
+  it("ignores a late result from a tab the reader has left", async () => {
+    let finishProgress!: (response: unknown) => void;
+    startProgress.mockImplementationOnce(() => new Promise(resolve => { finishProgress = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(startProgress).toHaveBeenCalledTimes(1));
+    query.mockResolvedValue([{ id: 8, title: "Second Story", url: "https://example.com/second" }]);
+    await act(async () => { activatedListeners.forEach(listener => listener()); });
+
+    const bar = await screen.findByRole("progressbar", { name: "Reading progress" });
+    await act(async () => { finishProgress({ ok: true, progress: 90 }); });
+    expect(bar.getAttribute("aria-valuenow")).toBe("36");
   });
 });
