@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, exists, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, or, sql } from "drizzle-orm";
 import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 import { readerSessions, type ReaderSession } from "../schema/readerSession.schema.js";
@@ -115,27 +115,7 @@ export class ReaderSessionModel {
       expectedStatus === undefined ? undefined : eq(readerSessions.status, expectedStatus),
       sql`(${readerSessions.status} <> 'completed' OR ${input.progress} = 100)`,
     )).returning();
-    if (input.progress !== 100) return (await writeCheckpoint)[0] ?? null;
-
-    const saved = database.$with("saved_checkpoint").as(writeCheckpoint);
-    // Data-modifying CTEs share a snapshot, so this sees progress before the write.
-    const previouslyIncomplete = database.select({ id: readerSessions.id }).from(readerSessions)
-      .where(and(ownedSession, lt(readerSessions.progress, 100)));
-    const finished = database.$with("finished_resource").as(database.update(readerResources)
-      .set({ status: "finished", updatedAt: sql`clock_timestamp()` })
-      .where(and(
-        eq(readerResources.userId, owner.userId),
-        eq(readerResources.status, "reading"),
-        exists(database.select({ id: saved.id }).from(saved).where(eq(saved.resourceId, readerResources.id))),
-        exists(previouslyIncomplete),
-      )).returning({ id: readerResources.id }));
-    // Lock the resource first, matching the lock order used when opening a session.
-    const sessionForResource = database.select({ id: readerSessions.id }).from(readerSessions)
-      .where(and(ownedSession, eq(readerSessions.resourceId, readerResources.id)));
-    const resource = database.select({ id: readerResources.id }).from(readerResources)
-      .where(and(eq(readerResources.userId, owner.userId), exists(sessionForResource))).for("update");
-    const [, updated] = await database.batch([resource, database.with(saved, finished).select().from(saved)]);
-    return updated[0] ?? null;
+    return (await writeCheckpoint)[0] ?? null;
   }
 
   /**

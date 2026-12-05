@@ -1,5 +1,5 @@
-import { ArrowLeft } from "lucide-react";
-import { useEffect, useLayoutEffect, type RefObject } from "react";
+import { ArrowLeft, CircleCheck, Turtle, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Link, useBlocker, useOutletContext, useParams } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 import { useReaderSession } from "@/hooks/useReaderSession";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
 import type { RegisterLogoutGuard } from "@/layout";
+import { setLibraryItemStatus } from "@/service/library.service";
 import type { FinishReadingVisit, SavedReadingSession } from "@/types/reader";
+
+import "./reader-page.css";
 
 function SavedArticle({ userId, articleId, session, finishVisitRef }: {
   userId: string;
@@ -15,18 +18,77 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
   session: SavedReadingSession;
   finishVisitRef: RefObject<FinishReadingVisit | null>;
 }) {
-  const { savedProgress, saveError } = useReadingProgress(userId, articleId, session, finishVisitRef);
+  const [toolbarVisible, setToolbarVisible] = useState(true);
+  const [finished, setFinished] = useState(session.resource.status === "finished");
+  const [dismissed, setDismissed] = useState(false);
+  const [markingFinished, setMarkingFinished] = useState(false);
+  const [finishError, setFinishError] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const { progress, atEnd, saveError } = useReadingProgress(
+    userId, articleId, session, finishVisitRef, articleRef, setToolbarVisible,
+  );
 
+  async function markAsFinished(trigger: HTMLButtonElement) {
+    if (finished || markingFinished) return;
+    setMarkingFinished(true);
+    setFinishError(false);
+    try {
+      await setLibraryItemStatus(session.resource.id, "finished");
+      if (document.activeElement === trigger) progressRef.current?.focus({ preventScroll: true });
+      setFinished(true);
+      setToolbarVisible(true);
+    } catch {
+      setFinishError(true);
+    } finally {
+      setMarkingFinished(false);
+    }
+  }
+
+  const showPrompt = atEnd && !finished && !dismissed;
+  const showToolbar = toolbarVisible || Boolean(saveError) || finishError;
   return (
-    <>
-      <div className="sticky top-[var(--workspace-header,0px)] z-10 flex flex-wrap items-center justify-between gap-2 border-b border-library-border bg-library-background py-3">
-        <LibraryLink />
-        <span className="ml-auto text-xs tabular-nums text-library-muted-foreground">{savedProgress}% saved</span>
-        {saveError === "retry" && <p role="alert" className="w-full text-sm">Couldn’t save your position yet. Keep this article open and scroll to try again.</p>}
-        {saveError === "conflict" && <p role="alert" className="w-full text-sm">Your saved position changed. Reopen this article from the Library.</p>}
-        {saveError === "exit" && <p role="alert" className="w-full text-sm">Couldn’t save your place before leaving. Try again.</p>}
+    <div className="reader-view">
+      <div className="reader-top">
+        <div
+          ref={progressRef}
+          className="reader-progress"
+          role="progressbar"
+          aria-label="Reading progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          tabIndex={-1}
+        >
+          <div className="reader-progress-track" aria-hidden="true">
+            <span className="reader-progress-fill" style={{ width: `${progress}%` }} />
+            <Turtle className="reader-progress-turtle" style={{ left: `${progress}%` }} />
+          </div>
+          <span className="reader-progress-number" aria-hidden="true">{progress}%</span>
+        </div>
+        <div className="reader-toolbar" data-visible={showToolbar || undefined} role="group" aria-label="Reader controls">
+          <div className="reader-toolbar-row">
+            <Link to="/library" className="reader-toolbar-control reader-close" aria-label="Close reader" title="Back to Library">
+              <X aria-hidden="true" />
+            </Link>
+            <span className="reader-toolbar-title" aria-hidden="true">{session.resource.title}</span>
+            <div className="reader-toolbar-actions">
+              {finished ? (
+                <span className="reader-finished" role="status"><CircleCheck aria-hidden="true" /> <span className="sr-only sm:not-sr-only">Finished</span></span>
+              ) : (
+                <button className="reader-toolbar-control" type="button" aria-label="Mark as finished" disabled={markingFinished} onClick={(event) => void markAsFinished(event.currentTarget)}>
+                  <CircleCheck aria-hidden="true" /> <span className="hidden sm:inline">Mark as finished</span>
+                </button>
+              )}
+            </div>
+          </div>
+          {saveError === "retry" && <p role="alert" className="reader-notice">Couldn’t save your position yet. Keep this article open and scroll to try again.</p>}
+          {saveError === "conflict" && <p role="alert" className="reader-notice">Your saved position changed. Reopen this article from the Library.</p>}
+          {saveError === "exit" && <p role="alert" className="reader-notice">Couldn’t save your place before leaving. Try again.</p>}
+          {finishError && !showPrompt && <p role="alert" className="reader-notice">Couldn’t mark this article as finished. Try again.</p>}
+        </div>
       </div>
-      <article className="pb-16 pt-10 md:pt-14" aria-labelledby="reader-title">
+      <article ref={articleRef} className="reader-article" aria-labelledby="reader-title">
         <h1 id="reader-title" className="wrap-anywhere font-serif text-3xl leading-tight text-balance md:text-4xl">{session.resource.title}</h1>
         <p className="mt-3 wrap-anywhere text-sm text-library-muted-foreground">{session.resource.sourceDomain}</p>
         <div className="mt-8 space-y-5 wrap-anywhere font-serif text-lg leading-8">
@@ -35,7 +97,28 @@ function SavedArticle({ userId, articleId, session, finishVisitRef }: {
           ))}
         </div>
       </article>
-    </>
+      <div className="reader-finish-anchor">
+        <div
+          className="reader-finish-prompt"
+          data-visible={showPrompt || undefined}
+          role="group"
+          aria-labelledby="reader-finish-title"
+          aria-hidden={!showPrompt || undefined}
+          inert={!showPrompt}
+        >
+          <p id="reader-finish-title">Finished?</p>
+          <button className="reader-finish-primary" type="button" disabled={markingFinished} onClick={(event) => void markAsFinished(event.currentTarget)}>
+            {markingFinished ? "Marking…" : "Mark as finished"}
+          </button>
+          <button className="reader-dismiss" type="button" disabled={markingFinished} onClick={(event) => {
+            if (document.activeElement === event.currentTarget) progressRef.current?.focus({ preventScroll: true });
+            setDismissed(true);
+            setFinishError(false);
+          }}>Not yet</button>
+          {finishError && showPrompt && <p className="reader-notice" role="alert">Couldn’t mark this article as finished. Try again.</p>}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -69,22 +152,20 @@ function ReaderArticle({ userId, articleId }: { userId: string; articleId: strin
   }, [blocker, finishVisitRef]);
 
   return (
-    <section className="min-w-0 flex-1 bg-library-background px-4 text-library-foreground md:px-8">
-      <div className="mx-auto w-full max-w-[68ch]">
-        {result && "resource" in result ? (
-          <SavedArticle key={result.id} userId={userId} articleId={articleId} session={result} finishVisitRef={finishVisitRef} />
-        ) : (
-          <div className="pt-3">
-            <LibraryLink />
-            {result === null ? <p role="status" className="mt-8 text-sm">Opening article…</p> : (
-              <div className="mt-8 space-y-4">
-                <p role="alert">{result.error}</p>
-                <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+    <section className="min-w-0 flex-1 bg-library-background text-library-foreground">
+      {result && "resource" in result ? (
+        <SavedArticle key={result.id} userId={userId} articleId={articleId} session={result} finishVisitRef={finishVisitRef} />
+      ) : (
+        <div className="mx-auto w-full max-w-[68ch] px-4 pt-3">
+          <LibraryLink />
+          {result === null ? <p role="status" className="mt-8 text-sm">Opening article…</p> : (
+            <div className="mt-8 space-y-4">
+              <p role="alert">{result.error}</p>
+              <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

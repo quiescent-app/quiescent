@@ -316,7 +316,7 @@ describe("ReaderSessionModel", () => {
     await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
   });
 
-  it("persists each Library status without changing the saved checkpoint", async () => {
+  it("requires an explicit Finished status and preserves the saved checkpoint", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
     await sessions.updateProgress(owner, visit.id, { ...position, progress: 100 }, 0);
@@ -329,7 +329,7 @@ describe("ReaderSessionModel", () => {
       app.patch(path).set("Authorization", `Bearer ${bearer}`).send({ status });
     const list = () => app.get("/library").set("Authorization", `Bearer ${token}`).expect(200);
 
-    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "finished", readingProgress: 100 });
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
     await app.patch(path).send({ status: "reading" }).expect(401);
     await update("reading", otherToken).expect(404);
     await update("unknown").expect(400);
