@@ -5,8 +5,8 @@
 Quiescent is an extension plus a web app that helps you effortlessly save, manage, and keep track of your reading sources, which can improve your reading discipline and concentration.
 
 Pictures:
-![Library view 1](readme-images/library-1.png)
-![Library view 2](readme-images/library-2.png)
+![Library view by status](readme-images/library-by-status.png)
+![Library view by folder](readme-images/library-by-folder.png)
 ![Reading view](readme-images/reading-view.png)
 
 ## The problem it solves
