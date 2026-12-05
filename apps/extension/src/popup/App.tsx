@@ -16,6 +16,14 @@ type SessionState = "loading" | "signed-out" | "signed-in";
 type SaveState = "ready" | "saving" | "saved" | "already-saved" | "error";
 type ArticleReply = { ok: boolean; result?: "saved" | "not-saved"; authRequired?: boolean };
 
+const saveLabels: Record<SaveState, string> = {
+  ready: "Add to Quiescent",
+  saving: "Saving…",
+  saved: "Saved",
+  "already-saved": "Already saved",
+  error: "Add to Quiescent",
+};
+
 const progressUnavailableMessage =
   "Reading progress isn't available on this page. Try a regular website instead.";
 const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
@@ -202,56 +210,81 @@ function App() {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, []);
 
+  const saved = saveState === "saved" || saveState === "already-saved";
+  const savePending = sessionState === "loading" || isChecking || saveState === "saving";
+
   return (
     <main className="popup-shell">
       <header className="popup-header">
         <div className="brand">
-          <img alt="" aria-hidden="true" className="brand-logo" src="/quiescent-logo.png" />
+          <img alt="" className="brand-logo" src="/quiescent-logo.png" />
           <h1>Quiescent</h1>
         </div>
         <div className="header-actions">
-          <button className="app-link" onClick={() => window.open(webOrigin, "_blank")} type="button">Open app</button>
-          <button aria-label="Close Quiescent" className="close-button" onClick={() => window.close()} type="button">×</button>
+          <button className="app-link" onClick={() => window.open(webOrigin, "_blank")} type="button">
+            Open app
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10" /></svg>
+          </button>
+          <button aria-label="Close Quiescent" className="icon-button" onClick={() => window.close()} type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
         </div>
       </header>
 
-      {sessionState === "loading" && <p role="status">Checking sign in...</p>}
-      {sessionState === "signed-out" && <button className="save-button" onClick={() => window.open(`${webOrigin}/login?extensionId=${chrome.runtime.id}`, "_blank")} type="button">Sign in through the app</button>}
-      {sessionState === "signed-in" && <p role="status">Connected to your account</p>}
       <section aria-label="Save article" className="save-preview">
-        {pageState === "loading" && <p role="status">Checking page…</p>}
-        {pageState === "unsupported" && <p role="status">Open a regular website to save it to Quiescent.</p>}
-        {pageState === "unavailable" && <p role="status">This page can't be checked. Reopen Quiescent to try again.</p>}
+        {pageState === "loading" && <p className="status-copy page-status" role="status">Checking page…</p>}
+        {pageState === "unsupported" && <p className="status-copy page-status" role="status">Open a regular website to save an article.</p>}
+        {pageState === "unavailable" && <p className="status-copy page-status" role="status">This page can't be checked. Reopen Quiescent to try again.</p>}
         {pageState === "ready" && article && (
+          <article className="article-card">
+            <h2 title={article.title}>{article.title}</h2>
+            <p className="article-source" title={article.url}>{article.source}</p>
+          </article>
+        )}
+
+        {sessionState === "signed-out" ? (
           <>
-            <p className="preview-label">Current page</p>
-            <article className="article-card">
-              <p className="article-source">{article.source}</p>
-              <h2>{article.title}</h2>
-              <p className="article-url" title={article.url}>{article.url}</p>
-            </article>
-            <button className="save-button" disabled={sessionState !== "signed-in" || isChecking || saveState === "saving" || saveState === "saved" || saveState === "already-saved"} onClick={() => void handleSave()} type="button">{isChecking ? "Checking..." : saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : saveState === "already-saved" ? "Already saved" : "Add to Quiescent"}</button>
-            {checkFailed && <p className="save-hint status-error" role="status">Could not check saved status. You can still try saving.</p>}
-            {saveState === "error" && <p className="save-hint status-error" role="alert">{saveError}</p>}
+            <p className="status-copy">Sign in to save articles to your Library.</p>
+            <button className="save-button" onClick={() => window.open(`${webOrigin}/login?extensionId=${chrome.runtime.id}`, "_blank")} type="button">
+              Sign in through the app
+            </button>
           </>
+        ) : pageState === "ready" && article && (
+          <button className="save-button" data-saved={saved || undefined} disabled={savePending || saved} onClick={() => void handleSave()} type="button">
+            {saved && <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>}
+            {sessionState === "loading" ? "Checking sign-in…" : isChecking ? "Checking..." : saveLabels[saveState]}
+          </button>
+        )}
+
+        {pageState === "ready" && sessionState === "signed-in" && checkFailed && (
+          <p className="status-copy notice" role="status">Could not check saved status. You can still try saving.</p>
+        )}
+        {pageState === "ready" && sessionState === "signed-in" && saveState === "error" && (
+          <p className="status-copy notice" role="alert">{saveError}</p>
         )}
       </section>
 
       <section aria-label="Reading progress" className="progress-section" aria-live="polite">
-        <button className="progress-button" disabled={progressState.status === "loading"} onClick={() => void startReadingProgress()} type="button">
-          {progressState.status === "loading" ? "Checking page…" : "Reading progress"}
-        </button>
-        {progressState.status === "idle" && <p className="status-copy">See where you are in the article.</p>}
-        {progressState.status === "loading" && <p className="status-copy">Calculating your position…</p>}
-        {progressState.status === "unavailable" && <p className="status-copy status-error" role="status">{progressState.message}</p>}
-        {progressState.status === "tracking" && (
-          <div className="progress-result">
-            <div className="progress-value"><span>Reading progress</span><strong>{progressState.progress}%</strong></div>
-            <div aria-label={`Reading progress: ${progressState.progress}%`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progressState.progress} className="progress-track" role="progressbar">
+        {progressState.status === "tracking" ? (
+          <>
+            <div className="progress-value">
+              <span>Reading progress</span>
+              <strong>{progressState.progress}%</strong>
+              <button aria-label="Refresh reading progress" className="icon-button" onClick={() => void startReadingProgress()} type="button">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5m5 0a8 8 0 1 0-2.3 5.7" /></svg>
+              </button>
+            </div>
+            <div aria-label="Reading progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progressState.progress} className="progress-track" role="progressbar">
               <span style={{ width: `${progressState.progress}%` }} />
             </div>
-          </div>
+          </>
+        ) : (
+          <button className="progress-button" disabled={progressState.status === "loading"} onClick={() => void startReadingProgress()} type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19h16M7 15v-3m5 3V8m5 7V5" /></svg>
+            {progressState.status === "loading" ? "Checking progress…" : "Check reading progress"}
+          </button>
         )}
+        {progressState.status === "unavailable" && <p className="status-copy notice">{progressState.message}</p>}
       </section>
     </main>
   );

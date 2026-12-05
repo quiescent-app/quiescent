@@ -22,7 +22,7 @@ describe("popup auth handoff", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign in through the app" }));
     
     expect(open).toHaveBeenCalledWith("http://localhost:5173/login?extensionId=abcdefghijklmnopabcdefghijklmnop", "_blank");
-    expect(screen.getByRole("button", { name: "Add to Quiescent" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Add to Quiescent" })).toBeNull();
   });
 
   it("saves after an extension session is present", async () => {
@@ -87,7 +87,7 @@ describe("popup auth handoff", () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: false, authRequired: true });
     render(<App />);
     expect(await screen.findByRole("button", { name: "Sign in through the app" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Add to Quiescent" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Add to Quiescent" })).toBeNull();
   });
   it("ignores a save response after the active tab changes", async () => {
     let finishSave!: (value: unknown) => void;

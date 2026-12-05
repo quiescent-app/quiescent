@@ -5,6 +5,7 @@
 @import "@fontsource-variable/open-sans";
 @import "@fontsource/cormorant-garamond/600.css";
 @import "@fontsource/cormorant-garamond/700.css";
+@import "../../../../shared/quiescent-palette.css";
 @import "./styles/workspace.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -284,44 +285,6 @@ body {
   .auth-panel {
     padding: 26px 22px;
   }
-}
-
-/* Shared light/dark palette. Add .q-theme (plus .dark from usePublicTheme) to a page's root element.
-   It's scoped to opted-in pages because the rest of the app has no dark colors yet. */
-.q-theme {
-  --q-ground: #eef3f2;
-  --q-surface: #ffffff;
-  --q-text: #30405a;
-  --q-ink: #1a2c4a;
-  --q-harbor: #2f5f94;
-  --q-celadon: #cfe6de;
-  --q-hl: #f5e7b0;
-  --q-later: #5e4f94;
-  --q-later-bg: #eeeaf7;
-  --q-on-ink: #ffffff;
-  --q-rule: color-mix(in srgb, var(--q-ink) 20%, var(--q-surface));
-  --q-field-rule: color-mix(in srgb, var(--q-ink) 63%, var(--q-surface));
-  --q-muted: color-mix(in srgb, var(--q-text) 85%, var(--q-surface));
-  --q-hover: color-mix(in srgb, var(--q-harbor) 12%, var(--q-surface));
-  --q-sidebar: color-mix(in srgb, var(--q-ink) 8%, var(--q-ground));
-  --q-ink-dark: color-mix(in srgb, var(--q-ink) 86%, var(--q-harbor));
-
-  color-scheme: light;
-}
-
-.q-theme.dark {
-  --q-ground: #0e1424;
-  --q-surface: #162036;
-  --q-text: #bac1cd;
-  --q-ink: #a9bce0;
-  --q-harbor: #8fb3e0;
-  --q-celadon: #1f3d37;
-  --q-hl: #4a4019;
-  --q-later: #c0adeb;
-  --q-later-bg: #352b47;
-  --q-on-ink: #0e1424;
-
-  color-scheme: dark;
 }
 
 .q-theme-toggle {
