@@ -1,3 +1,5 @@
+import type { LibraryItem } from "@/types/library";
+
 export interface ReadingCheckpoint {
   id: string;
   progress: number;
@@ -20,6 +22,7 @@ export interface SavedResource {
   sourceDomain: string | null;
   sourceType: "url" | "pdf";
   content: string | null;
+  status: LibraryItem["state"];
 }
 
 export interface SavedReadingSession extends ReadingCheckpoint {

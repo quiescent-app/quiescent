@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
 import { ApiError } from "@/api/http";
 import { writeCheckpoint } from "@/service/reader.service";
@@ -6,20 +6,30 @@ import type { FinishReadingVisit, ReadingCheckpoint, ReadingPosition } from "@/t
 import { isEndedSessionError, saveFinalCheckpoint } from "@/utils/finalReadingSave";
 
 const POSITION_SAVE_INTERVAL_MS = 15_000;
+const END_TOLERANCE_PX = 1;
+const TOOLBAR_SCROLL_THRESHOLD_PX = 6;
 
 export function useReadingProgress(
   userId: string,
   articleId: string,
   session: ReadingCheckpoint,
   finishVisitRef: RefObject<FinishReadingVisit | null>,
+  articleRef: RefObject<HTMLElement | null>,
+  setToolbarVisible: (visible: boolean) => void,
 ) {
-  const [savedProgress, setSavedProgress] = useState(session.progress);
+  const [progress, setProgress] = useState(session.progress);
+  const [atEnd, setAtEnd] = useState(false);
   const [saveError, setSaveError] = useState<"retry" | "conflict" | "exit" | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.scrollTo(0, session.scrollOffset ?? 0);
+  }, [session]);
+
+  useEffect(() => {
     const getScrollOffset = () => Math.max(0, Math.round(window.scrollY));
     let lastScrollOffset = getScrollOffset();
+    let toolbarScrollOffset = lastScrollOffset;
+    let lastProgress: number | undefined;
     let checkpoint: ReadingCheckpoint = session;
     let latestPosition: ReadingPosition = { progress: session.progress, scrollOffset: session.scrollOffset };
     let timer: number | undefined;
@@ -51,10 +61,7 @@ export function useReadingProgress(
         const saved = await writeCheckpoint(checkpoint, position);
         if (ended) return;
         checkpoint = saved;
-        if (mounted && !ending) {
-          setSavedProgress(checkpoint.progress);
-          setSaveError(null);
-        }
+        if (mounted && !ending) setSaveError(null);
       } catch (error) {
         if (!ended && !ending) {
           conflict = error instanceof ApiError && error.status === 409;
@@ -69,21 +76,39 @@ export function useReadingProgress(
       }
     }
 
-    function recordPosition() {
+    function recordPosition(updateToolbar = false) {
       const scrollOffset = getScrollOffset();
-      if (scrollOffset === lastScrollOffset) return false;
-      lastScrollOffset = scrollOffset;
       const root = document.documentElement;
-      const distance = root.scrollHeight - root.clientHeight;
-      const progress = distance > 0 ? Math.min(100, Math.round(scrollOffset / distance * 100)) : 100;
-      latestPosition = { progress, scrollOffset };
+      const distance = Math.max(0, root.scrollHeight - root.clientHeight);
+      const end = scrollOffset >= distance - END_TOLERANCE_PX;
+      const nextProgress = end ? 100 : Math.floor(scrollOffset * 100 / distance);
+
+      setProgress(nextProgress);
+      setAtEnd(end);
+      if (updateToolbar && (scrollOffset === 0 || Math.abs(scrollOffset - toolbarScrollOffset) >= TOOLBAR_SCROLL_THRESHOLD_PX)) {
+        setToolbarVisible(scrollOffset === 0 || scrollOffset < toolbarScrollOffset);
+        toolbarScrollOffset = scrollOffset;
+      }
+      if (scrollOffset === lastScrollOffset && nextProgress === lastProgress) return false;
+      lastScrollOffset = scrollOffset;
+      lastProgress = nextProgress;
+      latestPosition = { progress: nextProgress, scrollOffset };
       return true;
     }
 
-    function trackPosition() {
-      if (ended || ending || !recordPosition() || conflict) return;
+    // Measure the restored position immediately so the bar starts in the right place.
+    recordPosition();
+    if (lastProgress !== 100) {
+      latestPosition = { progress: session.progress, scrollOffset: session.scrollOffset };
+    }
+
+    function queuePosition(updateToolbar: boolean) {
+      if (ended || ending || !recordPosition(updateToolbar) || conflict) return;
       timer ??= window.setTimeout(() => void savePosition(), POSITION_SAVE_INTERVAL_MS);
     }
+
+    const trackPosition = () => queuePosition(true);
+    const measurePosition = () => queuePosition(false);
 
     finishVisitRef.current = (capturePosition) => {
       if (ended) return Promise.resolve(true);
@@ -113,17 +138,22 @@ export function useReadingProgress(
       }
     }
 
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measurePosition) : null;
+    if (articleRef.current) observer?.observe(articleRef.current);
     window.addEventListener("scroll", trackPosition, { passive: true });
+    window.addEventListener("resize", measurePosition);
     window.addEventListener("online", savePosition);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       mounted = false;
+      observer?.disconnect();
       window.removeEventListener("scroll", trackPosition);
+      window.removeEventListener("resize", measurePosition);
       window.removeEventListener("online", savePosition);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       clearSaveTimer();
     };
-  }, [articleId, finishVisitRef, session, userId]);
+  }, [articleId, articleRef, finishVisitRef, session, setToolbarVisible, userId]);
 
-  return { savedProgress, saveError };
+  return { progress, atEnd, saveError };
 }
