@@ -411,6 +411,13 @@ describe("ReaderSessionModel", () => {
     await auth(app.get(`${base}/${saved.body.id}`)).expect(200, { ...saved.body, content: expectedHtml });
   });
 
+  it("returns 404 for retired Articles endpoints", async () => {
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    await app.get("/articles/by-url").query({ url: input.url }).set("Authorization", `Bearer ${token}`).expect(404);
+    await app.post("/articles").set("Authorization", `Bearer ${token}`).send(input).expect(404);
+  });
+
   it("fills in missing content and deletes the owned resource and checkpoints from the Library", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
