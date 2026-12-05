@@ -49,3 +49,51 @@ it("shows the end prompt at 100% and only marks Finished after confirmation", as
   expect(setLibraryItemStatus).toHaveBeenCalledWith("article", "finished");
   expect(screen.queryByRole("group", { name: "Finished?" })).toBeNull();
 });
+
+it("keeps the visible paragraph in place when entering fullscreen and when the browser exits", async () => {
+  const root = document.documentElement;
+  let fullscreenElement: Element | null = null;
+  const fullscreenDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
+  const requestDescriptor = Object.getOwnPropertyDescriptor(root, "requestFullscreen");
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+  vi.spyOn(window, "scrollY", "get").mockReturnValue(300);
+  vi.spyOn(root, "scrollHeight", "get").mockReturnValue(1500);
+  vi.spyOn(root, "clientHeight", "get").mockReturnValue(500);
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreenElement });
+  Object.defineProperty(root, "requestFullscreen", {
+    configurable: true,
+    value: async () => {
+      fullscreenElement = root;
+      fireEvent(document, new Event("fullscreenchange"));
+    },
+  });
+
+  try {
+    const router = createMemoryRouter([{ path: "/library/read/:articleId", element: <ReaderPage /> }], {
+      initialEntries: ["/library/read/article"],
+    });
+    render(<RouterProvider router={router} />);
+    const paragraph = screen.getByText("Article text");
+    const heading = screen.getByRole("heading", { name: "Saved article" });
+    const bar = screen.getByRole("progressbar", { name: "Reading progress" });
+    vi.spyOn(heading, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -20, 300, 20));
+    vi.spyOn(paragraph, "getBoundingClientRect").mockImplementation(() =>
+      new DOMRect(0, fullscreenElement ? 100 : 140, 300, 40));
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 30));
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter fullscreen" }));
+    expect(await screen.findByRole("button", { name: "Exit fullscreen" })).toBeInTheDocument();
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 260);
+
+    fullscreenElement = null;
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(screen.getByRole("button", { name: "Enter fullscreen" })).toHaveFocus();
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 340);
+  } finally {
+    cleanup();
+    if (fullscreenDescriptor) Object.defineProperty(document, "fullscreenElement", fullscreenDescriptor);
+    else Reflect.deleteProperty(document, "fullscreenElement");
+    if (requestDescriptor) Object.defineProperty(root, "requestFullscreen", requestDescriptor);
+    else Reflect.deleteProperty(root, "requestFullscreen");
+  }
+});
