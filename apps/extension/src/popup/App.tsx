@@ -2,6 +2,7 @@
 
 import type { ReadingProgressResponse, ReadingProgressUpdate } from "../types/readingProgress";
 import { previewFromTab, type ArticlePreview } from "./article";
+import type { ArticleContentResponse } from "../types/article";
 import "./styles.css";
 
 type ProgressState =
@@ -31,6 +32,7 @@ function App() {
   const savingArticleUrl = useRef<string | null>(null);
   const completedSaves = useRef(new Map<string, "saved" | "already-saved">());
   const trackedTabId = useRef<number | null>(null);
+  const articleTabId = useRef<number | null>(null);
   const trackedPageUrl = useRef<string | null>(null);
   const currentPageKey = useRef<string | null>(null);
   const requestVersion = useRef(0);
@@ -43,6 +45,7 @@ function App() {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (queryVersion !== pageQueryVersion.current) return;
       const preview = previewFromTab(tab);
+      articleTabId.current = tab?.id ?? null;
       const nextPageKey = preview ? `${tab?.id ?? "unknown"}:${preview.url}` : null;
       if (nextPageKey !== currentPageKey.current) {
         currentPageKey.current = nextPageKey;
@@ -62,6 +65,7 @@ function App() {
       setCheckedPageKey(null);
       requestVersion.current += 1;
       setArticle(null);
+      articleTabId.current = null;
       setPageState("unavailable");
     }
   }, []);
@@ -147,11 +151,19 @@ function App() {
   const handleSave = async () => {
     if (!article || pageState !== "ready" || sessionState !== "signed-in" || isChecking || (saveState !== "ready" && saveState !== "error")) return;
     const pageKey = currentPageKey.current;
+    const tabId = articleTabId.current;
     const version = ++requestVersion.current;
     setSaveState("saving");
     setCheckFailed(false);
     try {
-      const reply = await chrome.runtime.sendMessage({ type: "SAVE_ARTICLE", article: { title: article.title, url: article.url } }) as ArticleReply;
+      if (tabId === null) throw new Error("Page unavailable");
+      const captured = await chrome.tabs.sendMessage(tabId, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 }) as ArticleContentResponse | undefined;
+      if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
+      if (!captured?.ok || typeof captured.content !== "string" ||
+        previewFromTab({ url: captured.url } as chrome.tabs.Tab)?.url !== article.url) {
+        throw new Error("Page changed or content unavailable");
+      }
+      const reply = await chrome.runtime.sendMessage({ type: "SAVE_ARTICLE", article: { title: article.title, url: article.url, content: captured.content } }) as ArticleReply;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
       if (reply.authRequired) {
         setSessionState("signed-out");

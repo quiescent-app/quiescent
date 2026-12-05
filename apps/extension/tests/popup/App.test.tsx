@@ -1,15 +1,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../src/popup/App";
+import App from "../../src/popup/App";
 
 const sendMessage = vi.fn();
 const query = vi.fn();
+const captureContent = vi.fn();
 const activatedListeners = new Set<() => void>();
 beforeEach(() => {
   sendMessage.mockReset(); query.mockReset(); activatedListeners.clear();
+  captureContent.mockReset().mockResolvedValue({ ok: true, url: "https://example.com/story#section", content: "<article><h1>Story</h1></article>" });
   sendMessage.mockResolvedValue({ ok: true, result: { authenticated: false } });
   query.mockResolvedValue([{ id: 7, title: "Story", url: "https://example.com/story" }]);
-  vi.stubGlobal("chrome", { runtime: { id: "abcdefghijklmnopabcdefghijklmnop", sendMessage, onMessage: { addListener: vi.fn(), removeListener: vi.fn() } }, tabs: { query, sendMessage: vi.fn().mockResolvedValue({ ok: true, progress: 42 }), onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } });
+  vi.stubGlobal("chrome", { runtime: { id: "abcdefghijklmnopabcdefghijklmnop", sendMessage, onMessage: { addListener: vi.fn(), removeListener: vi.fn() } }, tabs: { query, sendMessage: captureContent, onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -31,13 +33,35 @@ describe("popup auth handoff", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "CHECK_ARTICLE", url: "https://example.com/story" });
     fireEvent.click(save);
     expect(await screen.findByRole("button", { name: "Saved" })).toBeDefined();
-    expect(sendMessage).toHaveBeenCalledWith({ type: "SAVE_ARTICLE", article: { title: "Story", url: "https://example.com/story" } });
+    expect(captureContent).toHaveBeenCalledWith(7, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 });
+    expect(sendMessage).toHaveBeenCalledWith({ type: "SAVE_ARTICLE", article: { title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1></article>" } });
   });
   it("shows an existing article before saving", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "saved" });
     render(<App />);
     const button = await screen.findByRole("button", { name: "Already saved" });
     expect(button.hasAttribute("disabled")).toBe(true);
+    expect(captureContent).not.toHaveBeenCalled();
+  });
+  it.each([undefined, { ok: true, url: "https://example.com/other", content: "<p>Other page</p>" }])("does not save when content is unavailable or belongs to another page", async (response) => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" });
+    captureContent.mockResolvedValue(response);
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
+  });
+  it("does not save if the content script cannot be reached", async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" });
+    captureContent.mockRejectedValue(new Error("No receiver"));
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
   it("handles a duplicate returned when saving", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" }).mockResolvedValueOnce({ ok: true, result: "already-saved" });
@@ -70,6 +94,7 @@ describe("popup auth handoff", () => {
     const save = await screen.findByRole("button", { name: "Add to Quiescent" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     fireEvent.click(save);
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" })));
     query.mockResolvedValue([{ id: 8, title: "Second Story", url: "https://example.com/second" }]);
     const onActivated = (chrome.tabs.onActivated.addListener as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as () => void;
     await act(async () => { onActivated(); });
@@ -91,5 +116,22 @@ describe("popup auth handoff", () => {
     const save = await screen.findByRole("button", { name: "Add to Quiescent" });
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     expect(screen.queryByRole("button", { name: "Already saved" })).toBeNull();
+  });
+  it("discards captured HTML if the active tab changes during capture", async () => {
+    let finishCapture!: (value: unknown) => void;
+    captureContent.mockImplementationOnce(() => new Promise(resolve => { finishCapture = resolve; }));
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } })
+      .mockResolvedValue({ ok: true, result: "not-saved" });
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    query.mockResolvedValue([{ id: 8, title: "Second Story", url: "https://example.com/second" }]);
+    await act(async () => { activatedListeners.forEach(listener => listener()); });
+    await screen.findByText("Second Story");
+    await act(async () => {
+      finishCapture({ ok: true, url: "https://example.com/story", content: "<p>Story</p>" });
+    });
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
 });

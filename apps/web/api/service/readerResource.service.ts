@@ -1,6 +1,3 @@
-import { NeonDbError } from "@neondatabase/serverless";
-import { DrizzleQueryError } from "drizzle-orm/errors";
-
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
@@ -8,40 +5,38 @@ import type { ReaderResource } from "../schema/readerResource.schema.js";
 export interface CreateReaderResourceRequest {
   url: string;
   title: string;
+  content: string;
+}
+
+function normalizeReaderUrl(value: string): URL {
+  try {
+    if (typeof value !== "string") throw new Error("Invalid URL");
+    const url = new URL(value);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
+      throw new Error("Invalid URL");
+    }
+    url.hash = "";
+    return url;
+  } catch {
+    throw new AppError(HttpStatus.BAD_REQUEST, "Resource URL must be a valid HTTP or HTTPS URL without credentials");
+  }
 }
 
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
-    let url: URL;
-    try {
-      if (typeof input.url !== "string") throw new Error("Invalid URL");
-      url = new URL(input.url);
-      if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
-        throw new Error("Invalid URL");
-      }
-      url.hash = "";
-    } catch {
-      throw new AppError(HttpStatus.BAD_REQUEST, "Resource URL must be a valid HTTP or HTTPS URL without credentials");
-    }
+    const url = normalizeReaderUrl(input.url);
+    const result = await readerResourceModel.create({ userId }, {
+      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
+    });
+    if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
+    return result;
+  }
 
-    if (typeof input.title !== "string" || !input.title.trim()) {
-      throw new AppError(HttpStatus.BAD_REQUEST, "Resource title must not be empty");
-    }
-
-    try {
-      return await readerResourceModel.create({ userId }, {
-        sourceType: "url",
-        url: url.toString(),
-        sourceDomain: url.hostname,
-        title: input.title.trim(),
-      });
-    } catch (error) {
-      const cause = error instanceof DrizzleQueryError ? error.cause : error;
-      if (cause instanceof NeonDbError && cause.code === "23505" && cause.constraint === "reader_user_url_unique") {
-        throw new AppError(HttpStatus.CONFLICT, "Reader resource already exists");
-      }
-      throw error;
-    }
+  async findByUrl(userId: string, url: string) {
+    const normalized = normalizeReaderUrl(url).toString();
+    const existing = await readerResourceModel.findByUrl({ userId }, normalized);
+    if (!existing) throw new AppError(HttpStatus.NOT_FOUND, "Saved article not found");
+    return existing;
   }
 
   async findById(userId: string, id: string) {
@@ -72,7 +67,14 @@ export class ReaderResourceService {
     return updated;
   }
 
-  private validateStatus(status: string): ReaderResource["status"] {
+  async setLibraryStatus(userId: string, id: string, status: unknown) {
+    const nextStatus = this.validateStatus(status);
+    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus);
+    if (!updated) throw new AppError(HttpStatus.NOT_FOUND, "Reader resource not found");
+    return updated.status;
+  }
+
+  private validateStatus(status: unknown): ReaderResource["status"] {
     if (status !== "not_started" && status !== "reading" && status !== "finished") {
       throw new AppError(HttpStatus.BAD_REQUEST, "Invalid resource status");
     }

@@ -1,13 +1,17 @@
 import type { PGlite } from "@electric-sql/pglite";
 import type { NeonQueryFunction } from "@neondatabase/serverless";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle as neonDrizzle } from "drizzle-orm/neon-http";
+import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../app.js";
+import { articles } from "../../schema/article.schema.js";
 import { ReaderResourceModel, type ReaderOwner } from "../../model/readerResource.model.js";
 import { ReaderSessionModel } from "../../model/readerSession.model.js";
 import { readerResources } from "../../schema/readerResource.schema.js";
 import { readerSessions } from "../../schema/readerSession.schema.js";
 import { users } from "../../schema/user.schema.js";
+import { createAccessToken } from "../../utils/token.utils.js";
 import { createTestDatabase } from "../database/database.js";
 
 const state = vi.hoisted(() => ({ current: undefined as Record<PropertyKey, unknown> | undefined }));
@@ -31,9 +35,13 @@ describe("ReaderSessionModel", () => {
   const resources = new ReaderResourceModel();
   const sessions = new ReaderSessionModel();
   const input = { sourceType: "url", url: "https://example.com/article", sourceDomain: "example.com", title: "Article" } as const;
+  const pdfInput = { sourceType: "pdf", title: "Pending PDF" } as const;
   const position = { progress: 45, scrollOffset: 2400, pageNumber: null } as const;
   const opening = { from: "not_started", to: "reading" } as const;
-  const createResource = () => resources.create(owner, input);
+  async function createResource(resource: Omit<typeof readerResources.$inferInsert, "userId"> = input, reader = owner) {
+    const [row] = await db.insert(readerResources).values({ ...resource, userId: reader.userId }).returning();
+    return row!;
+  }
   async function open(resourceId: string) {
     const visit = await sessions.open(owner, resourceId, opening);
     expect(visit).not.toBeNull();
@@ -80,7 +88,7 @@ describe("ReaderSessionModel", () => {
     const before = await resources.findById(owner, resource.id);
     expect(await sessions.setStatus(owner, visit.id, "failed", "unavailable"))
       .toMatchObject({ status: "failed", failureCode: "unavailable" });
-    const progress = await sessions.updateProgress(owner, visit.id, position);
+    const progress = await sessions.updateProgress(owner, visit.id, position, 0);
     expect(progress).toMatchObject({ ...position, status: "failed", failureCode: "unavailable" });
     expect(progress!.updatedAt.getTime()).toBeGreaterThanOrEqual(visit.updatedAt.getTime());
     const changed = await sessions.setStatus(owner, visit.id, "active");
@@ -88,7 +96,7 @@ describe("ReaderSessionModel", () => {
     expect(changed!.updatedAt.getTime()).toBeGreaterThanOrEqual(progress!.updatedAt.getTime());
     expect(await sessions.findById(owner, visit.id)).toEqual(changed);
     expect(await resources.findById(owner, resource.id)).toEqual(before);
-    expect(await sessions.updateProgress(owner, crypto.randomUUID(), position)).toBeNull();
+    expect(await sessions.updateProgress(owner, crypto.randomUUID(), position, 0)).toBeNull();
     expect(await sessions.setStatus(owner, crypto.randomUUID(), "active")).toBeNull();
   });
 
@@ -99,7 +107,7 @@ describe("ReaderSessionModel", () => {
     expect(await sessions.findById(other, visit.id)).toBeNull();
     expect(await sessions.findLatestSession(other, resource.id)).toBeNull();
     expect(await sessions.recent(other)).toEqual([]);
-    expect(await sessions.updateProgress(other, visit.id, position)).toBeNull();
+    expect(await sessions.updateProgress(other, visit.id, position, 0)).toBeNull();
     expect(await sessions.setStatus(other, visit.id, "failed", "unavailable")).toBeNull();
     expect(await sessions.end(other, visit.id)).toBeNull();
     expect(await sessions.findById(owner, visit.id)).toEqual(visit);
@@ -121,23 +129,24 @@ describe("ReaderSessionModel", () => {
     { status: "active", progress: 45, failureCode: null },
     { status: "failed", progress: 60, failureCode: "unavailable" },
     { status: "completed", progress: 100, failureCode: null },
-  ] as const)("should copy the previous $status session's reading state and end that session", async (reading) => {
+  ] as const)("should start a fresh visit from the ended $status session's position", async (reading) => {
     const resource = await createResource();
     await db.update(readerResources).set({ status: "finished" }).where(eq(readerResources.id, resource.id));
     const first = await open(resource.id);
     await db.update(readerSessions).set({ ...position, ...reading }).where(eq(readerSessions.id, first.id));
+    const history = await sessions.end(owner, first.id);
     const second = await open(resource.id);
     expect(second.id).not.toBe(first.id);
-    expect(second).toMatchObject({ ...position, ...reading, initialProgress: reading.progress, endedAt: null });
-    const history = await sessions.findById(owner, first.id);
+    expect(second).toMatchObject({ ...position, progress: reading.progress, status: "active", failureCode: null,
+      initialProgress: reading.progress, progressRevision: 0, endedAt: null });
     expect(history).toMatchObject({ ...position, ...reading, initialProgress: 0, createdAt: first.createdAt, endedAt: expect.any(Date) });
-    expect(await sessions.updateProgress(owner, first.id, position)).toBeNull();
+    expect(await sessions.updateProgress(owner, first.id, position, 0)).toBeNull();
     expect(await sessions.setStatus(owner, first.id, "failed", "unavailable")).toBeNull();
     expect(await sessions.findById(owner, first.id)).toEqual(history);
     expect(await sessions.findLatestSession(owner, resource.id)).toEqual(second);
     expect((await resources.findById(owner, resource.id))?.status).toBe("finished");
     if (reading.status === "active")
-      expect(await sessions.updateProgress(owner, second.id, { ...position, progress: 20 })).toMatchObject({ initialProgress: 45, progress: 20 });
+      expect(await sessions.updateProgress(owner, second.id, { ...position, progress: 20 }, 0)).toMatchObject({ initialProgress: 45, progress: 20 });
   });
 
   it("should find the latest session when start times match and list history newest first", async () => {
@@ -155,7 +164,7 @@ describe("ReaderSessionModel", () => {
   it("should end a session only once without changing its progress or the resource's access time", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
-    await sessions.updateProgress(owner, visit.id, position);
+    await sessions.updateProgress(owner, visit.id, position, 0);
     const resourceBefore = await resources.findById(owner, resource.id);
     const ended = await sessions.end(owner, visit.id);
     expect(ended).toMatchObject({ ...position, status: "active", endedAt: expect.any(Date) });
@@ -168,17 +177,18 @@ describe("ReaderSessionModel", () => {
   });
 
   it.each(["pdf", "position"] as const)("should read and update owned sessions independently of source usability (%s)", async (kind) => {
-    const resource = await resources.create(owner, kind === "pdf"
-      ? { sourceType: "pdf", title: "PDF placeholder", url: null, sourceDomain: null } : input);
+    const resource = await createResource(kind === "pdf" ? pdfInput : input);
     const [visit] = await db.insert(readerSessions).values({ userId: owner.userId, resourceId: resource.id, pageNumber: 2 }).returning();
     expect(await sessions.open(owner, resource.id, opening)).toBeNull();
     expect(await sessions.findById(owner, visit!.id)).toEqual(visit);
     expect((await sessions.recent(owner)).map((row) => row.id)).toContain(visit!.id);
     const readingPosition = { ...position, pageNumber: 2, scrollOffset: null };
-    expect(await sessions.updateProgress(owner, visit!.id, readingPosition)).toMatchObject(readingPosition);
+    expect(await sessions.updateProgress(owner, visit!.id, readingPosition, 0)).toMatchObject(readingPosition);
     expect(await sessions.setStatus(owner, visit!.id, "failed", "unavailable"))
       .toMatchObject({ ...readingPosition, status: "failed", failureCode: "unavailable" });
     expect(await resources.findById(owner, resource.id)).toEqual(resource);
+    await sessions.end(owner, visit!.id);
+    expect(await sessions.open(owner, resource.id, opening)).toBeNull();
   });
 
   it("should reject invalid resource references and allow only one ongoing session per resource", async () => {
@@ -188,6 +198,10 @@ describe("ReaderSessionModel", () => {
     }
     const visit = await open(resource.id);
     await expect(db.insert(readerSessions).values({ userId: owner.userId, resourceId: resource.id })).rejects.toMatchObject({ cause: { code: "23505" } });
+    const resourceBefore = await resources.findById(owner, resource.id);
+    expect(await sessions.open(owner, resource.id, opening)).toBeNull();
+    expect(await sessions.findById(owner, visit.id)).toEqual(visit);
+    expect(await resources.findById(owner, resource.id)).toEqual(resourceBefore);
     await sessions.end(owner, visit.id);
     expect((await open(resource.id)).id).not.toBe(visit.id);
   });
@@ -201,7 +215,7 @@ describe("ReaderSessionModel", () => {
       ["status='paused'", "reader_session_status_check"],
       ["ended_at='2000-01-01T00:00:00Z'", "reader_session_end_check"],
       ["status='completed'", "reader_session_progress_check"],
-      ["scroll_offset=1,page_number=1", "reader_session_position_check"],
+      ["scroll_offset=-1", "reader_session_position_check"],
       ["page_number=0", "reader_session_position_check"],
       ["status='failed',failure_code='raw-error'", "reader_session_failure_check"],
     ];
@@ -213,7 +227,7 @@ describe("ReaderSessionModel", () => {
   it("should propagate database constraint errors when updating a session", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
-    await expect(sessions.updateProgress(owner, visit.id, { ...position, progress: 101 }))
+    await expect(sessions.updateProgress(owner, visit.id, { ...position, progress: 101 }, 0))
       .rejects.toMatchObject({ cause: { code: "23514", constraint: "reader_session_progress_check" } });
     await expect(sessions.setStatus(owner, visit.id, "failed"))
       .rejects.toMatchObject({ cause: { code: "23514", constraint: "reader_session_failure_check" } });
@@ -223,7 +237,8 @@ describe("ReaderSessionModel", () => {
   it("should undo all session-opening changes when the transaction fails", async () => {
     const resource = await createResource();
     const first = await open(resource.id);
-    await sessions.updateProgress(owner, first.id, position);
+    await sessions.updateProgress(owner, first.id, position, 0);
+    await sessions.end(owner, first.id);
     const historyBefore = await db.select().from(readerSessions);
     const resourceBefore = await resources.findById(owner, resource.id);
     failAtStatement = 3;
@@ -232,25 +247,244 @@ describe("ReaderSessionModel", () => {
     expect(await resources.findById(owner, resource.id)).toEqual(resourceBefore);
   });
 
+  it("resumes saved checkpoints, rejects stale writes, and lists only the user's reader resources", async () => {
+    const resource = await createResource();
+    const pdf = await createResource(pdfInput);
+    await createResource(input, other);
+    await db.insert(articles).values([
+      { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
+        content: "private article content", readingProgress: 25 },
+      { userId: owner.userId, url: "https://example.com/legacy", title: "Legacy article", domain: input.sourceDomain },
+      { userId: other.userId, url: input.url, title: "Another user's article", domain: input.sourceDomain },
+    ]);
+    const app = createApp();
+    const token = await createAccessToken(owner.userId);
+    const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
+    const resume = (status = 200) => authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(status);
+    const first = (await resume()).body;
+    expect(first).toMatchObject({
+      id: expect.any(String), resourceId: resource.id, progress: 0, progressRevision: 0,
+      pageNumber: null, scrollOffset: null, status: "active", endedAt: null,
+    });
+    const created = await sessions.findById(owner, first.id);
+    expect(first).toEqual(JSON.parse(JSON.stringify(created)));
+    const save = (sessionId: string, body: object) => authenticate(request(app).patch(`/reader/sessions/${sessionId}/progress`)).send(body);
+    const update = { ...position, revision: first.progressRevision };
+    await save(first.id, { ...update, end: "true" }).expect(400);
+    const attempts = await Promise.all([save(first.id, update).expect(200), save(first.id, update).expect(200)]);
+    for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, progressRevision: 1 });
+    await save(first.id, { ...update, progress: 10 }).expect(409);
+    const final = { ...position, scrollOffset: 200 };
+    const finish = { ...final, revision: first.progressRevision, end: true };
+    const ended = (await save(first.id, finish).expect(200)).body;
+    expect(ended).toMatchObject({ ...final, progressRevision: 2, endedAt: expect.any(String) });
+    expect(ended).toEqual(JSON.parse(JSON.stringify(await sessions.findById(owner, first.id))));
+    await save(first.id, finish).expect(200, ended);
+    await save(first.id, { ...update, revision: 2 }).expect(400);
+
+    const second = (await resume()).body;
+    expect(second).toMatchObject({ ...final, progressRevision: 0, status: "active", endedAt: null });
+    expect(second.id).not.toBe(first.id);
+    await sessions.setStatus(owner, second.id, "failed", "expired");
+    await save(second.id, { ...final, revision: second.progressRevision }).expect(409);
+    await resume(409);
+    expect((await sessions.findById(owner, second.id))?.endedAt).toBeNull();
+    await sessions.end(owner, second.id);
+    const recovered = (await resume()).body;
+    expect(recovered).toMatchObject({ ...final, progressRevision: 0, status: "active" });
+    expect(recovered.id).not.toBe(second.id);
+    expect((await sessions.findById(owner, second.id))?.endedAt).toBeInstanceOf(Date);
+    const finalWithoutScrolling = (await save(recovered.id, { ...final, revision: 0, end: true }).expect(200)).body;
+    expect(finalWithoutScrolling).toMatchObject({ ...final, progressRevision: 1, endedAt: expect.any(String) });
+    const reopened = (await resume()).body;
+    expect(reopened).toMatchObject({ ...final, progressRevision: 0, endedAt: null });
+    expect(reopened.id).not.toBe(recovered.id);
+    await save(recovered.id, { ...update, progress: 10 }).expect(400);
+
+    const path = "/library";
+    await request(app).get(path).expect(401);
+    const library = (await authenticate(request(app).get(path)).expect(200)).body;
+    expect(library).toHaveLength(2);
+    expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
+      state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
+    expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
+    await request(app).post(`/reader/resources/${resource.id}/resume`)
+      .set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
+    await authenticate(request(app).post(`/reader/resources/${pdf.id}/resume`)).expect(409, { error: { message: "PDF upload is not ready" } });
+    await resources.delete(owner, resource.id);
+    await save(reopened.id, update).expect(404);
+    await authenticate(request(app).post(`/reader/resources/${resource.id}/resume`)).expect(404);
+  });
+
+  it("persists each Library status without changing the saved checkpoint", async () => {
+    const resource = await createResource();
+    const visit = await open(resource.id);
+    await sessions.updateProgress(owner, visit.id, { ...position, progress: 100 }, 0);
+    const savedCheckpoint = await sessions.findById(owner, visit.id);
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const path = `/reader/resources/${resource.id}/status`;
+    const update = (status: string, bearer = token) =>
+      app.patch(path).set("Authorization", `Bearer ${bearer}`).send({ status });
+    const list = () => app.get("/library").set("Authorization", `Bearer ${token}`).expect(200);
+
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "finished", readingProgress: 100 });
+    await app.patch(path).send({ status: "reading" }).expect(401);
+    await update("reading", otherToken).expect(404);
+    await update("unknown").expect(400);
+
+    for (const status of ["reading", "finished", "not_started"]) {
+      await update(status).expect(200, { status });
+      expect((await list()).body[0]).toMatchObject({ id: resource.id, state: status, readingProgress: 100 });
+    }
+    expect(await sessions.findById(owner, visit.id)).toEqual(savedCheckpoint);
+    await sessions.end(owner, visit.id);
+
+    const reopened = await app.post(`/reader/resources/${resource.id}/resume`)
+      .set("Authorization", `Bearer ${token}`).expect(200);
+    expect(reopened.body).toMatchObject({ progress: 100, scrollOffset: position.scrollOffset });
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
+    await sessions.updateProgress(owner, reopened.body.id, { ...position, scrollOffset: 200, progress: 100 }, reopened.body.progressRevision);
+    expect((await list()).body[0]).toMatchObject({ id: resource.id, state: "reading", readingProgress: 100 });
+  });
+
+  it("saves, reads, and looks up owned snapshots without replacing saved text", async () => {
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const otherToken = await createAccessToken(other.userId);
+    const auth = (call: request.Test, bearer = token) => call.set("Authorization", `Bearer ${bearer}`);
+    const base = "/reader/resources";
+    const url = "https://example.com/story?edition=1";
+    const content = "First paragraph. ".repeat(1500);
+
+    await app.post(base).send({ url }).expect(401);
+    await auth(app.post(base)).send({ url, content }).expect(400);
+    await auth(app.post(base)).send({ url, title: " \t", content }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content: " \t" }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content, userId: other.userId }).expect(400);
+    await auth(app.post(base)).send({ url, title: "Saved article", content: "a".repeat(512 * 1024) }).expect(413);
+    await auth(app.post("/api/reader/resources/resolve")).send({ url }).expect(404);
+    await auth(app.post(`${base}/resolve`)).send({ url }).expect(404);
+
+    const saved = await auth(app.post(base)).send({ url: `${url}#intro`, title: "Saved article", content })
+      .expect(201).expect("Cache-Control", "no-store");
+    expect(saved.body).toMatchObject({ id: expect.any(String), url, title: "Saved article", sourceDomain: "example.com",
+      status: "not_started", hasContent: true, sourceType: "url" });
+    expect(saved.body).not.toHaveProperty("content");
+    expect(saved.body).not.toHaveProperty("userId");
+    const id = saved.body.id;
+    const read = await auth(app.get(`${base}/${id}`)).expect(200).expect("Cache-Control", "no-store");
+    expect(read.body).toEqual({ ...saved.body, content });
+    await auth(app.get(`${base}/by-url`)).query({ url: `${url}#end` }).expect(200, saved.body);
+    await auth(app.get(`${base}/by-url`)).query({ url }).set("Authorization", `Bearer ${otherToken}`).expect(404);
+    await auth(app.get(`${base}/${id}`), otherToken).expect(404);
+    await auth(app.get(`${base}/by-url`)).query({ url: "file:///example" }).expect(400);
+    await auth(app.get(`${base}/bad-id`)).expect(400);
+    await auth(app.post(base)).send({ url, title: "Replacement", content: "Replacement text." }).expect(200, saved.body);
+  });
+
+  it("fills in missing text and deletes the owned resource and checkpoints from the Library", async () => {
+    const resource = await createResource();
+    const visit = await open(resource.id);
+    await sessions.updateProgress(owner, visit.id, position, 0);
+    await db.insert(articles).values({
+      userId: owner.userId, url: input.url, title: "Legacy copy", domain: input.sourceDomain, content: "Legacy text",
+    });
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
+    const path = `/reader/resources/${resource.id}`;
+    const lookup = () => auth(app.get("/reader/resources/by-url")).query({ url: input.url });
+    expect((await lookup().expect(200)).body).toMatchObject({ id: resource.id, hasContent: false });
+    expect((await auth(app.get(path)).expect(200)).body).toMatchObject({ content: null });
+    expect((await auth(app.post("/reader/resources"))
+      .send({ url: input.url, title: "New title", content: "Saved text." }).expect(200)).body)
+      .toMatchObject({ id: resource.id, title: input.title, status: "reading", hasContent: true });
+    expect(await sessions.findById(owner, visit.id)).toMatchObject(position);
+    const list = () => auth(app.get("/library"));
+    expect((await list().expect(200)).body).toHaveLength(1);
+
+    await app.delete(path).expect(401);
+    await app.delete(path).set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);
+    await auth(app.delete(path)).expect(204);
+    await auth(app.delete(path)).expect(404);
+    await auth(app.get(path)).expect(404);
+    await lookup().expect(404);
+    expect(await sessions.findById(owner, visit.id)).toBeNull();
+    expect(await db.select().from(articles)).toHaveLength(1);
+    await list().expect(200, []);
+  });
+
   // PGlite serializes transactions: these are integration checks, not proof of
   // production PostgreSQL concurrency safety across independent connections.
-  it.each([false, true])("should preserve progress and allow only one ongoing session when requests overlap (progress first: %s)", async (progressFirst) => {
+  it("should start only one new session when open requests overlap", async () => {
     const resource = await createResource();
     const first = await open(resource.id);
-    await sessions.updateProgress(owner, first.id, position);
-    const opened = await Promise.all([open(resource.id), open(resource.id)]);
-    expect(new Set(opened.map((row) => row.id)).size).toBe(2);
-    expect(opened.every((row) => row.initialProgress === 45 && row.progress === 45)).toBe(true);
-    const previous = (await sessions.findLatestSession(owner, resource.id))!;
-    await Promise.all(progressFirst
-      ? [sessions.updateProgress(owner, previous.id, { ...position, progress: 60 }), open(resource.id)]
-      : [open(resource.id), sessions.updateProgress(owner, previous.id, { ...position, progress: 60 })]);
-    const ended = await sessions.findById(owner, previous.id);
-    const latest = await sessions.findLatestSession(owner, resource.id);
-    expect(ended?.endedAt).toBeInstanceOf(Date);
-    expect(latest).toMatchObject({ initialProgress: ended!.progress, progress: ended!.progress, scrollOffset: ended!.scrollOffset });
+    await sessions.updateProgress(owner, first.id, position, 0);
+    const ended = await sessions.end(owner, first.id);
+    const attempts = await Promise.all([
+      sessions.open(owner, resource.id, opening),
+      sessions.open(owner, resource.id, opening),
+    ]);
+    expect(attempts.filter((session) => session === null)).toHaveLength(1);
+    const latest = attempts.find((session) => session !== null);
+    expect(latest).toMatchObject({ ...position, initialProgress: 45, endedAt: null });
+    expect(await sessions.findById(owner, first.id)).toEqual(ended);
+    expect(await sessions.findLatestSession(owner, resource.id)).toEqual(latest);
     expect(await db.select().from(readerSessions).where(and(eq(readerSessions.resourceId, resource.id), isNull(readerSessions.endedAt)))).toHaveLength(1);
-    expect(await db.select().from(readerSessions)).toHaveLength(4);
+    expect(await db.select().from(readerSessions)).toHaveLength(2);
     expect((await resources.findById(owner, resource.id))?.lastAccessedAt).toEqual(latest?.createdAt);
+  });
+
+  it("returns every matching Library item in the requested save-date order", async () => {
+    await db.insert(readerResources).values(Array.from({ length: 7 }, (_, index) => ({
+      ...input, userId: owner.userId, title: `Article ${index}`,
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      url: `https://example.com/${index}`,
+      createdAt: sql`${`2026-10-01T00:00:00.00000${Math.floor(index / 2)}Z`}::timestamptz`,
+    })));
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const get = (sort: string) =>
+      app.get("/library").query({ sort, type: "article" }).set("Authorization", `Bearer ${token}`);
+
+    for (const sort of ["newest", "oldest"]) {
+      const order = sort === "newest" ? [6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6];
+      const { body } = await get(sort).expect(200);
+      expect(body).toEqual(order.map((index) =>
+        expect.objectContaining({ title: `Article ${index}`, state: "not_started" })));
+    }
+    await get("invalid").expect(400);
+  });
+
+  it("filters saved resources by type and source within the owner's Library", async () => {
+    await db.insert(readerResources).values([
+      ...Array.from({ length: 6 }, (_, index) => ({
+        ...input, userId: owner.userId, url: `https://other.example/${index}`, sourceDomain: "other.example",
+        title: `Unfiltered ${index}`, createdAt: new Date("2026-11-01"), lastAccessedAt: new Date("2026-11-01"),
+      })),
+      { ...input, userId: owner.userId, url: "https://example.com/finished", title: "Finished resource", status: "finished" },
+      { ...input, userId: other.userId, url: "https://private.example/story", sourceDomain: "private.example", title: "Private" },
+    ]);
+    const resource = await createResource();
+    const pdf = await createResource(pdfInput);
+    const app = request(createApp());
+    const token = await createAccessToken(owner.userId);
+    const get = (query: Record<string, string>) =>
+      app.get("/library").query(query).set("Authorization", `Bearer ${token}`);
+    await app.get("/library").query({ type: "pdf" }).expect(401);
+    const filtered = await get({ type: "article", source: "example.com" }).expect(200);
+    expect(filtered.body).toHaveLength(2);
+    expect(filtered.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: resource.id, title: input.title, state: "not_started" }),
+      expect.objectContaining({ title: "Finished resource", state: "finished" }),
+    ]));
+    const documents = await get({ type: "pdf" }).expect(200);
+    expect(documents.body).toEqual([expect.objectContaining({ id: pdf.id, type: "pdf" })]);
+    await get({ source: "Uploaded PDF" }).expect(200, documents.body);
+    await get({ source: "private.example" }).expect(200, []);
+    await get({ type: "video" }).expect(400);
+    await get({ source: "" }).expect(400);
   });
 });

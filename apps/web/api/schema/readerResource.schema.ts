@@ -13,6 +13,7 @@ export const readerResources = pgTable("reader_resources", {
   // Reserved for #29's private object reference; unavailable until its contract exists.
   pdfObjectReference: text("pdf_object_reference"),
   title: text("title").notNull(),
+  content: text("content"),
   sourceDomain: text("source_domain"),
   status: text("status", { enum: ["not_started", "reading", "finished"] }).default("not_started").notNull(),
   lastAccessedAt: date("last_accessed_at"),
