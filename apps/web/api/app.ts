@@ -3,7 +3,6 @@ import express, { type Express } from "express";
 import { AppError, HttpStatus } from "./errors/appError.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import authRouter from "./routes/auth.routes.js";
-import { articleRouter } from "./routes/article.routes.js";
 import { libraryRouter } from "./routes/library.routes.js";
 import { readerRouter } from "./routes/reader.routes.js";
 import { userRouter } from "./routes/user.routes.js";
@@ -27,7 +26,6 @@ export function createApp(): Express {
     next();
   });
   app.use("/auth", authRouter);
-  app.use("/articles", articleRouter);
   app.use("/library", libraryRouter);
   app.use("/reader", readerRouter);
   app.use("/users", userRouter);

@@ -12,6 +12,7 @@ import {
 
 import { users } from "./user.schema.js";
 
+// Retain records saved through the retired Articles API.
 export const articles = pgTable(
   "articles",
   {
@@ -73,6 +74,3 @@ export const articles = pgTable(
     ),
   ],
 );
-
-export type ArticleRecord = typeof articles.$inferSelect;
-export type NewArticleRecord = typeof articles.$inferInsert;
