@@ -11,19 +11,19 @@ export default defineConfig(({ mode }) => ({
       name: "api-host-permission",
       apply: "build",
       closeBundle() {
-        const apiBaseUrl = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_API_BASE_URL;
-        if (!apiBaseUrl) return;
-
-        const api = new URL(apiBaseUrl);
-        if ((api.protocol !== "http:" && api.protocol !== "https:") ||
-          api.pathname !== "/" || api.search || api.hash) {
-          throw new Error("VITE_API_BASE_URL must be an HTTP(S) origin");
-        }
-
+        const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
         const manifestPath = fileURLToPath(new URL("./dist/manifest.json", import.meta.url));
         const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
-        manifest.host_permissions = [`${api.protocol}//${api.hostname}/*`];
-        const web = new URL(loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_WEB_BASE_URL || "http://localhost:5173");
+        if (env.VITE_API_BASE_URL) {
+          const api = new URL(env.VITE_API_BASE_URL);
+          if ((api.protocol !== "http:" && api.protocol !== "https:") ||
+            api.pathname !== "/" || api.search || api.hash) {
+            throw new Error("VITE_API_BASE_URL must be an HTTP(S) origin");
+          }
+          manifest.host_permissions = [`${api.protocol}//${api.hostname}/*`];
+        }
+
+        const web = new URL(env.VITE_WEB_BASE_URL || "http://localhost:5173");
         manifest.externally_connectable = { matches: [`${web.protocol}//${web.hostname}/*`] };
         writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
       },
