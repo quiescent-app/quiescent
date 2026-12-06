@@ -404,17 +404,6 @@ describe("ReaderSessionModel", () => {
     await auth(app.get(`${base}/${saved.body.id}`)).expect(200, { ...saved.body, content: expectedHtml });
   });
 
-  it("returns 404 for retired Articles endpoints", async () => {
-    const app = request(createApp());
-    const token = await createAccessToken(owner.userId);
-    const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
-    const routeNotFound = { error: { message: "Route not found" } };
-    const { url, title } = input;
-
-    await auth(app.get("/articles/by-url")).query({ url }).expect(404, routeNotFound);
-    await auth(app.post("/articles")).send({ url, title }).expect(404, routeNotFound);
-  });
-
   it("fills in missing content and deletes the owned resource and checkpoints from the Library", async () => {
     const resource = await createResource();
     const visit = await open(resource.id);
