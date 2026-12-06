@@ -29,3 +29,4 @@ readerRouter.delete("/resources/:id", readerResourceController.remove);
 readerRouter.post("/resources/:id/resume", readerProgressController.resume);
 
 readerRouter.patch("/sessions/:id/progress", readerProgressController.saveProgress);
+readerRouter.post("/sessions/:id/end", readerProgressController.end);

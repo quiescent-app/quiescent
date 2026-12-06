@@ -8,6 +8,7 @@ import PrivacyPage from "./pages/PrivacyPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import LibraryPage from "@/pages/LibraryPage";
+import ReaderPage from "@/pages/ReaderPage";
 import AccountPage from "@/pages/account/AccountPage";
 import LandingPage from "@/pages/landing/LandingPage";
 
@@ -28,6 +29,7 @@ export default createRoutesFromElements(
     <Route element={<ProtectedRoute />}>
       <Route element={<AppLayout />}>
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/library/read/:articleId" element={<ReaderPage />} />
         <Route path="/account" element={<AccountPage />} />
       </Route>
     </Route>
