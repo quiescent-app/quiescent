@@ -1,4 +1,4 @@
-import { apiRequest } from "@/api/apiClient";
+import { ApiError, apiRequest } from "@/api/apiClient";
 import type { LibraryItem } from "@/types/library";
 
 export function listLibraryItems(signal: AbortSignal): Promise<LibraryItem[]> {
@@ -12,4 +12,11 @@ export async function setLibraryItemStatus(id: string, status: LibraryItem["stat
     body: JSON.stringify({ status }),
   });
   return result.status;
+}
+export async function deleteLibraryItem(id: string) {
+  try {
+    await apiRequest<void>(`reader/resources/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+  }
 }

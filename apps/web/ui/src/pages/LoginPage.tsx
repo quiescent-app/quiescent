@@ -16,7 +16,6 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!agreed || submitting) return;
@@ -31,15 +30,6 @@ export default function LoginPage() {
     }
   }
 
-
-  // Stops the browser's own submit, which reloads the page, puts the email in the URL and
-  // drops ?extensionId. Sending the link is added once POST /auth/email-link exists.
-  {/*
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-  }
-  */}
-
   if (status === "authenticated" && extensionId) {
     return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
   }
@@ -50,21 +40,6 @@ export default function LoginPage() {
       description="Sign in or create an account to save articles and continue reading."
     >
       <AuthPrivacyConsent agreed={agreed} onChange={setAgreed} />
-{/* "Continue with Google" based on web demo */}
-{/*
-            <Button className="signin-action signin-google" disabled={!agreed} type="button">
-              <span className="signin-google-icon">
-                <img alt="" src="/Google.png" />
-              </span>
-              Continue with Google
-            </Button>
-
-            <div className="signin-divider">
-              <Separator aria-hidden="true" className="flex-1" />
-              <span>or continue with email</span>
-              <Separator aria-hidden="true" className="flex-1" />
-            </div>
- */}
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="login-email">Email address</label>
         <Input
@@ -77,12 +52,6 @@ export default function LoginPage() {
           type="email"
           value={email}
         />
-
-{/*
-              <Button className="signin-action signin-send" disabled={!agreed} type="submit" variant="outline">
-                Send sign-in link
-              </Button>
-*/}
 
         <div className="auth-field">
           <label htmlFor="login-password">Password</label>

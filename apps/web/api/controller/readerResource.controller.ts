@@ -22,7 +22,7 @@ const save: RequestHandler = async (req, res) => {
   }
   if (typeof title !== "string" || !title.trim() || title.includes("\0") ||
       typeof content !== "string" || !content.trim() || content.includes("\0")) {
-    throw new AppError(HttpStatus.BAD_REQUEST, "Article title and text are required");
+    throw new AppError(HttpStatus.BAD_REQUEST, "Article title and content are required");
   }
   const { resource, created } = await readerResourceService.create(res.locals.userId, { url, title, content });
   res.status(created ? HttpStatus.CREATED : HttpStatus.OK).json(metadata(resource));

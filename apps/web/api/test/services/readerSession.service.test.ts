@@ -28,6 +28,7 @@ describe("ReaderSessionService", () => {
   };
   const session: ReaderSession = {
     id: "00000000-0000-4000-8000-000000000003", userId, resourceId: resource.id,
+    navigationState: "resource",
     initialProgress: 0, progress: 40, progressRevision: 0, scrollOffset: 100, pageNumber: null,
     status: "active", failureCode: null, endedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
