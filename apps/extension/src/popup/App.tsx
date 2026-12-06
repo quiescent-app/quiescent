@@ -253,7 +253,7 @@ function App() {
     <main className="popup-shell">
       <header className="popup-header">
         <div className="brand">
-          <img alt="" className="brand-logo" src="/quiescent-logo.png" />
+          <img alt="" className="brand-logo" src="/icons/quiescent-128.png" />
           <h1>Quiescent</h1>
         </div>
         <div className="header-actions">
