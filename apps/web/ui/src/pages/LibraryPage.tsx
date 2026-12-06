@@ -15,18 +15,20 @@ const lanes = [
 
 const defaultFilters = { sort: "newest", type: "", source: "" };
 
-function LibraryBoard({ items, onStatusChange }: {
+function LibraryBoard({ items, onStatusChange, onDelete }: {
   items: LibraryItem[];
   onStatusChange: (id: string, status: LibraryItem["state"], restoreFocus: boolean) => void;
+  onDelete: (item: LibraryItem) => void;
 }) {
   const [filters, setFilters] = useState(defaultFilters);
   const sources = [...new Set(items.map((item) => item.domain))].sort((a, b) => a.localeCompare(b));
+  const source = sources.includes(filters.source) ? filters.source : "";
   const visible = items.filter((item) =>
-    (!filters.type || item.type === filters.type) && (!filters.source || item.domain === filters.source)
+    (!filters.type || item.type === filters.type) && (!source || item.domain === source)
   ).sort((a, b) => filters.sort === "oldest"
     ? a.createdAt.localeCompare(b.createdAt)
     : b.createdAt.localeCompare(a.createdAt));
-  const filtered = Boolean(filters.type || filters.source);
+  const filtered = Boolean(filters.type || source);
   const canClearFilters = filtered || filters.sort !== defaultFilters.sort;
 
   return (
@@ -49,7 +51,7 @@ function LibraryBoard({ items, onStatusChange }: {
         </label>
         <label>
           Source
-          <select value={filters.source} onChange={(event) => setFilters({ ...filters, source: event.target.value })}>
+          <select value={source} onChange={(event) => setFilters({ ...filters, source: event.target.value })}>
             <option value="">All sites</option>
             {sources.map((source) => <option key={source}>{source}</option>)}
           </select>
@@ -62,13 +64,13 @@ function LibraryBoard({ items, onStatusChange }: {
           return (
             <section className="library-lane" data-state={state} key={state} aria-labelledby={`library-${state}`}>
               <header>
-                <h2 id={`library-${state}`}>{libraryStatusLabels[state]}</h2>
+                <h2 id={`library-${state}`} tabIndex={-1}>{libraryStatusLabels[state]}</h2>
                 <span aria-label={`${entries.length} items`}>{entries.length}</span>
               </header>
               {entries.length ? (
                 <ul className="grid gap-2.5">
                   {entries.map((item) => (
-                    <li key={item.id} className="min-w-0"><LibraryCard item={item} onStatusChange={onStatusChange} /></li>
+                    <li key={item.id} className="min-w-0"><LibraryCard item={item} onStatusChange={onStatusChange} onDelete={onDelete} /></li>
                   ))}
                 </ul>
               ) : <p className="px-1 py-3 text-sm leading-5 text-library-muted-foreground">{filtered && items.length > 0 ? "No matching items." : empty}</p>}
@@ -83,7 +85,7 @@ function LibraryBoard({ items, onStatusChange }: {
 export default function LibraryPage() {
   const [result, setResult] = useState<LibraryResult | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const statusToFocus = useRef<string | null>(null);
+  const focusTarget = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,15 +100,22 @@ export default function LibraryPage() {
   }, [attempt]);
 
   useLayoutEffect(() => {
-    if (statusToFocus.current === null) return;
-    document.getElementById(`library-status-${statusToFocus.current}`)?.focus();
-    statusToFocus.current = null;
+    if (focusTarget.current === null) return;
+    document.getElementById(focusTarget.current)?.focus();
+    focusTarget.current = null;
   }, [result]);
 
   function updateItemStatus(id: string, state: LibraryItem["state"], restoreFocus: boolean) {
-    if (restoreFocus) statusToFocus.current = id;
+    if (restoreFocus) focusTarget.current = `library-status-${id}`;
     setResult((current) => current && "items" in current
       ? { items: current.items.map((item) => item.id === id ? { ...item, state } : item) }
+      : current);
+  }
+
+  function removeItem(item: LibraryItem) {
+    focusTarget.current = `library-${item.state}`;
+    setResult((current) => current && "items" in current
+      ? { items: current.items.filter(({ id }) => id !== item.id) }
       : current);
   }
 
@@ -133,7 +142,7 @@ export default function LibraryPage() {
             }}>Try again</Button>
           </div>
         ) : (
-          <LibraryBoard items={result.items} onStatusChange={updateItemStatus} />
+          <LibraryBoard items={result.items} onStatusChange={updateItemStatus} onDelete={removeItem} />
         )}
       </div>
     </section>

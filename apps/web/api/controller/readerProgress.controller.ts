@@ -25,4 +25,8 @@ const saveProgress: RequestHandler<{ id: string }> = async (req, res) => {
     { progress, scrollOffset, pageNumber }, revision, end));
 };
 
-export const readerProgressController = { resume, saveProgress };
+const end: RequestHandler<{ id: string }> = async (req, res) => {
+  res.json(await readerSessionService.end(res.locals.userId, req.params.id));
+};
+
+export const readerProgressController = { resume, saveProgress, end };
