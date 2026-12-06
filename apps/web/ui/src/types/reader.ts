@@ -19,9 +19,24 @@ export interface SavedResource {
   title: string;
   sourceDomain: string | null;
   sourceType: "url" | "pdf";
+  status: "not_started" | "reading" | "finished";
   content: string | null;
 }
 
 export interface SavedReadingSession extends ReadingCheckpoint {
   resource: SavedResource & { content: string };
 }
+
+export interface ReaderAnnotation {
+  id: string;
+  resourceId: string;
+  kind: "highlight" | "note";
+  quote: string;
+  note: string | null;
+  startOffset: number;
+  endOffset: number;
+  createdAt: string;
+}
+
+export type ReaderAnnotationInput = Pick<ReaderAnnotation,
+  "kind" | "quote" | "note" | "startOffset" | "endOffset">;

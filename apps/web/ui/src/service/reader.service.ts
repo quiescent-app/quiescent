@@ -1,5 +1,5 @@
 import { apiRequest } from "@/api/apiClient";
-import type { ReadingCheckpoint, ReadingPosition, SavedResource } from "@/types/reader";
+import type { ReaderAnnotation, ReaderAnnotationInput, ReadingCheckpoint, ReadingPosition, SavedResource } from "@/types/reader";
 
 export function getSavedResource(resourceId: string, signal: AbortSignal): Promise<SavedResource> {
   return apiRequest<SavedResource>(`reader/resources/${encodeURIComponent(resourceId)}`, { signal });
@@ -32,4 +32,34 @@ export function writeCheckpoint(
     }),
     keepalive: true,
   });
+}
+
+export function getReaderAnnotations(resourceId: string, signal: AbortSignal): Promise<ReaderAnnotation[]> {
+  return apiRequest<ReaderAnnotation[]>(`reader/resources/${encodeURIComponent(resourceId)}/annotations`, { signal });
+}
+
+export function createReaderAnnotation(resourceId: string, input: ReaderAnnotationInput): Promise<ReaderAnnotation> {
+  return apiRequest<ReaderAnnotation>(`reader/resources/${encodeURIComponent(resourceId)}/annotations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteReaderAnnotation(resourceId: string, annotationId: string): Promise<void> {
+  return apiRequest<void>(
+    `reader/resources/${encodeURIComponent(resourceId)}/annotations/${encodeURIComponent(annotationId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function updateReaderAnnotationNote(resourceId: string, annotationId: string, note: string): Promise<ReaderAnnotation> {
+  return apiRequest<ReaderAnnotation>(
+    `reader/resources/${encodeURIComponent(resourceId)}/annotations/${encodeURIComponent(annotationId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    },
+  );
 }
