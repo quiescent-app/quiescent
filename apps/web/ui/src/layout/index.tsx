@@ -13,7 +13,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-type LogoutGuard = () => boolean;
+type LogoutGuard = () => boolean | Promise<boolean>;
 export type RegisterLogoutGuard = (guard: LogoutGuard) => () => void;
 
 export default function AppLayout() {
@@ -32,9 +32,11 @@ export default function AppLayout() {
   async function handleLogout() {
     // 1. Prevent multiple simultaneous logout attempts
     // 2. If the logout guard returns false, prevent the logout.
-    if (loggingOut.current || logoutGuard.current?.() === false) return;
+    if (loggingOut.current) return;
     loggingOut.current = true;
     try {
+      const allowed = logoutGuard.current?.() ?? true;
+      if (typeof allowed === "boolean" ? !allowed : !(await allowed)) return;
       await logout();
     } finally {
       loggingOut.current = false;

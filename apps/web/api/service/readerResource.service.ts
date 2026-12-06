@@ -1,6 +1,7 @@
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { readerResourceModel } from "../model/readerResource.model.js";
 import type { ReaderResource } from "../schema/readerResource.schema.js";
+import { sanitizeReaderHtml } from "../utils/reader.utils.js";
 
 export interface CreateReaderResourceRequest {
   url: string;
@@ -25,8 +26,9 @@ function normalizeReaderUrl(value: string): URL {
 export class ReaderResourceService {
   async create(userId: string, input: CreateReaderResourceRequest) {
     const url = normalizeReaderUrl(input.url);
+    const content = sanitizeReaderHtml(input.content);
     const result = await readerResourceModel.create({ userId }, {
-      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content: input.content,
+      url: url.toString(), sourceDomain: url.hostname, title: input.title.trim(), content,
     });
     if (!result) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be resolved");
     return result;
