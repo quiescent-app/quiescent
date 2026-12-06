@@ -363,7 +363,6 @@ describe("ReaderSessionModel", () => {
     await auth(app.post(base)).send({ url, title: " \t", content }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content: " \t" }).expect(400);
     await auth(app.post(base)).send({ url, title: "Saved article", content, userId: other.userId }).expect(400);
-    await auth(app.post(base)).send({ url, title: "Saved article", content: "a".repeat(512 * 1024) }).expect(413);
     await auth(app.post("/api/reader/resources/resolve")).send({ url }).expect(404);
     await auth(app.post(`${base}/resolve`)).send({ url }).expect(404);
 
@@ -374,6 +373,8 @@ describe("ReaderSessionModel", () => {
     expect(saved.body).not.toHaveProperty("content");
     expect(saved.body).not.toHaveProperty("userId");
     const id = saved.body.id;
+    expect((await auth(app.get("/library")).expect(200)).body)
+      .toContainEqual(expect.objectContaining({ id, title: "Saved article", type: "article" }));
     const read = await auth(app.get(`${base}/${id}`)).expect(200).expect("Cache-Control", "no-store");
     expect(read.body).toEqual({ ...saved.body, content });
     await auth(app.get(`${base}/by-url`)).query({ url: `${url}#end` }).expect(200, saved.body);

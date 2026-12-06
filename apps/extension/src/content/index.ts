@@ -10,7 +10,7 @@ chrome.runtime.onMessage.addListener(
       sendResponse({
         ok: true,
         url: window.location.href,
-        content: document.documentElement.outerHTML,
+        content: document.querySelector("article")?.outerHTML ?? document.body.innerHTML,
       } satisfies ArticleContentResponse);
       return;
     }
