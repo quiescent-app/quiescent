@@ -20,7 +20,7 @@ We help them:
 - Highlight and take quick notes while reading
 
 ## Why did we build this?
-We're a group of Vietnamese college students who got tired of unintentional information consumption: purposeless scrolling & news reading; therefore, we decided to build a tool to solve this problem for not only us but also other people who want to spend their free time more wisely.
+We're a group of college students who got tired of unintentional information consumption: purposeless scrolling & news reading; therefore, we decided to build a tool to solve this problem for not only us but also other people who want to spend their free time more wisely.
 
 ## Features
 - Quick URL saves with extension installed
@@ -119,7 +119,7 @@ pnpm --filter ./apps/web/ui dev
 
 Open the address it prints (usually `http://localhost:5173`). Press `Ctrl+C` in the terminal to stop it.
 
-This web app is still early in development. To see the intended experience, use the [live prototype](https://readhub-demo.netlify.app/).
+This web app is still early in development. To see the intended experience, use the live prototype (https://quiescenttest.netlify.app/).
 
 ### Troubleshooting
 
