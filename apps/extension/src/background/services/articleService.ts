@@ -12,12 +12,13 @@ export async function checkArticle(url: string): Promise<"saved" | "not-saved"> 
   return resource.hasContent ? "saved" : "not-saved";
 }
 
-export async function saveArticle(article: SaveArticleInput): Promise<"saved"> {
+export async function saveArticle(article: SaveArticleInput): Promise<"saved" | "already-saved"> {
   const response = await authenticatedRequest("/reader/resources", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(article),
   });
+  if (response.status === 200) return "already-saved";
   if (!response.ok) throw new Error(await errorMessage(response));
   return "saved";
 }
