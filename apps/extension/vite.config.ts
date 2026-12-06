@@ -2,11 +2,33 @@
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
-import { loadEnv } from "vite";
+import { build, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    {
+      name: "classic-content-script",
+      apply: "build",
+      async closeBundle() {
+        // Manifest content scripts are classic scripts and cannot import shared chunks.
+        await build({
+          configFile: false,
+          publicDir: false,
+          mode,
+          build: {
+            outDir: fileURLToPath(new URL("./dist", import.meta.url)),
+            emptyOutDir: false,
+            lib: {
+              entry: fileURLToPath(new URL("./src/content/index.ts", import.meta.url)),
+              name: "QuiescentContent",
+              formats: ["iife"],
+              fileName: () => "content.js",
+            },
+          },
+        });
+      },
+    },
     {
       name: "api-host-permission",
       apply: "build",
@@ -40,19 +62,12 @@ export default defineConfig(({ mode }) => ({
         background: fileURLToPath(
           new URL("./src/background/index.ts", import.meta.url),
         ),
-        content: fileURLToPath(
-          new URL("./src/content/index.ts", import.meta.url),
-        ),
       },
 
       output: {
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === "background") {
             return "background.js";
-          }
-
-          if (chunkInfo.name === "content") {
-            return "content.js";
           }
 
           return "assets/[name]-[hash].js";

@@ -41,9 +41,11 @@ describe("article API operations", () => {
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 }).mockResolvedValueOnce({ ok: true, status: 200 });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 }).mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ hasContent: false }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ hasContent: true }) });
 
     expect(await articles.checkArticle("https://example.com/story#section")).toBe("not-saved");
+    expect(await articles.checkArticle("https://example.com/story")).toBe("not-saved");
     expect(await articles.checkArticle("https://example.com/story")).toBe("saved");
 
     const endpoint = fetchMock.mock.calls[0]?.[0] as URL;
@@ -53,7 +55,7 @@ describe("article API operations", () => {
     expect(fetchMock.mock.calls[0]?.[1]?.headers.get("Authorization")).toBe(`Bearer ${token}`);
   });
 
-  it("treats a duplicate create response as already saved", async () => {
+  it("accepts a successful save to an existing resource", async () => {
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });

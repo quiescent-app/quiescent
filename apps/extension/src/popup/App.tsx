@@ -174,11 +174,25 @@ function App() {
       if (tabId === null) throw new Error("Page unavailable");
       const captured = await getArticleContent(tabId);
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
-      if (!captured?.ok || typeof captured.content !== "string" ||
+      if (!captured ||
         previewFromTab({ url: captured.url } as chrome.tabs.Tab)?.url !== article.url) {
         throw new Error("Page changed or content unavailable");
       }
-      const reply = await chrome.runtime.sendMessage({ type: "SAVE_ARTICLE", article: { title: article.title, url: article.url, content: captured.content } }) as ArticleReply;
+      if (!captured.ok) {
+        setSaveErrorMessage("No readable article was found on this page.");
+        setSaveState("error");
+        return;
+      }
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
+      if (activeTab?.id !== tabId || previewFromTab(activeTab)?.url !== article.url ||
+        typeof captured.content !== "string") {
+        throw new Error("Page changed or content unavailable");
+      }
+      const reply = await chrome.runtime.sendMessage({
+        type: "SAVE_ARTICLE",
+        article: { title: captured.title?.trim() || article.title, url: article.url, content: captured.content },
+      }) as ArticleReply;
       if (pageKey !== currentPageKey.current || version !== requestVersion.current) return;
       if (reply.authRequired) {
         setSessionState("signed-out");
