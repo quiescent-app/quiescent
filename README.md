@@ -1,5 +1,132 @@
 ﻿# Quiescent
 
+## What Quiescent is
+
+Quiescent is an extension plus a web app that helps you effortlessly save, manage, and keep track of your reading sources, which can improve your reading discipline and concentration.
+
+Pictures:
+![Library view by status](readme-images/library-by-status.png)
+![Library view by folder](readme-images/library-by-folder.png)
+![Reading view](readme-images/reading-view.png)
+
+## The problem it solves
+
+People who try to learn new things in their free time get discouraged and distracted by unfiltered learning sources, inconsistent habit, and a fragmented reading space.
+
+We help them:
+
+- Quickly save and categorize reading sources in a digital library
+- Automatically track the reading progress through the web app's built-in reading view
+- Highlight and take quick notes while reading
+
+## Why did we build this?
+We're a group of college students who got tired of unintentional information consumption: purposeless scrolling & news reading; therefore, we decided to build a tool to solve this problem for not only us but also other people who want to spend their free time more wisely.
+
+## Features
+- Quick URL saves with extension installed
+- Digital library that shows all sources' progress and categorized folders
+- Full-screen reading view with highlights and notes supported
+- Account & Sync between extension & web app
+
+In-progress features: AI assistant in the reading view, Manual Upload for .pdf and .epub files, Weekly recap/reminder, Quiz.
+
+## Known issue
+Tracking bar will track the latest scroll point, so if users have the habit of scroll up/scroll down when they finish a reading session, it will affect their progress.
+
+## Where to find the most important parts of the project
+
+### In this repo
+
+| Path | What it is |
+|---|---|
+| `apps/extension/` | Chrome extension: saving pages, Read now / Later |
+| `apps/web/ui/` | Web app interface: library, focused reader, Q panel (in development) |
+| `apps/web/api/` | Server and database (Drizzle ORM + Neon PostgreSQL) |
+| `docs/` | Team conventions (PR and branch naming) |
+| `.github/` | Automated checks on GitHub |
+| `Makefile` | Command shortcuts (`make install`, `make build`, `make test`) |
+
+### Outside the repo
+
+MVP PRD: https://docs.google.com/document/d/13Hx0XqjFG1XhwYFYgr-cLnXAVKiP9-_Hvx-ECPETC3M
+
+## Installation
+
+### Prerequisites
+
+- [Git](https://git-scm.com/downloads)
+- [Node.js](https://nodejs.org/), current LTS version (includes `npm`)
+- [Google Chrome](https://www.google.com/chrome/)
+- pnpm, the package manager this project uses:
+
+  ```bash
+  npm install -g pnpm
+  ```
+
+  If npm warns that pnpm "has install scripts not yet covered by allowScripts," you can ignore it.
+
+- make, which runs the project's command shortcuts:
+  - Windows: install [Chocolatey](https://chocolatey.org/install), then run `choco install make` in a terminal opened as Administrator.
+  - Mac: run `xcode-select --install`.
+
+After installing, close the terminal and open a new one. Then check:
+
+```bash
+git --version
+node --version
+pnpm --version
+make --version
+```
+
+### 1. Clone the repository
+
+Run this from the folder where you want the project to live (e.g. `C:\dev`). Git creates the `quiescent` folder for you.
+
+```bash
+git clone https://github.com/quiescent-app/quiescent.git
+cd quiescent
+```
+
+### 2. Install dependencies
+
+```bash
+make install
+```
+
+This can take a few minutes the first time. Warnings about slow download speed are harmless.
+
+### 3. Build
+
+```bash
+make build
+```
+
+This builds the API, the extension, and the web app. The extension's build lands in `apps/extension/dist`.
+
+### 4. Load the extension in Chrome
+
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select the `apps/extension/dist` folder.
+
+After you rebuild, click the reload icon on the extension's card in `chrome://extensions`.
+
+### 5. Run the web app
+
+```bash
+pnpm --filter ./apps/web/ui dev
+```
+
+Open the address it prints (usually `http://localhost:5173`). Press `Ctrl+C` in the terminal to stop it.
+
+This web app is still early in development. To see the intended experience, use the live prototype (https://quiescenttest.netlify.app/).
+
+### Troubleshooting
+
+- **`'pnpm'` or `'make'` is not recognized**: close the terminal, open a new one, and try again.
+- **Chrome says "Manifest file is missing or unreadable"**: select `apps/extension/dist`, not `apps/extension`.
+- **Database setup**: the steps under "Local setup" below are for API development. You don't need them to run the steps above.
+
 ## Local setup
 
 Install the workspace dependencies:
