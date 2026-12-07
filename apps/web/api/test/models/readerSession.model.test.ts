@@ -5,7 +5,6 @@ import { drizzle as neonDrizzle } from "drizzle-orm/neon-http";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
-import { articles } from "../../schema/article.schema.js";
 import { ReaderResourceModel, type ReaderOwner } from "../../model/readerResource.model.js";
 import { ReaderSessionModel } from "../../model/readerSession.model.js";
 import { readerResources } from "../../schema/readerResource.schema.js";
@@ -251,12 +250,6 @@ describe("ReaderSessionModel", () => {
     const resource = await createResource();
     const pdf = await createResource(pdfInput);
     await createResource(input, other);
-    await db.insert(articles).values([
-      { userId: owner.userId, url: input.url, title: "Extension article", domain: input.sourceDomain,
-        content: "private article content", readingProgress: 25 },
-      { userId: owner.userId, url: "https://example.com/legacy", title: "Legacy article", domain: input.sourceDomain },
-      { userId: other.userId, url: input.url, title: "Another user's article", domain: input.sourceDomain },
-    ]);
     const app = createApp();
     const token = await createAccessToken(owner.userId);
     const authenticate = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
@@ -416,9 +409,6 @@ describe("ReaderSessionModel", () => {
     const resource = await createResource();
     const visit = await open(resource.id);
     await sessions.updateProgress(owner, visit.id, position, 0);
-    await db.insert(articles).values({
-      userId: owner.userId, url: input.url, title: "Legacy copy", domain: input.sourceDomain, content: "Legacy text",
-    });
     const app = request(createApp());
     const token = await createAccessToken(owner.userId);
     const auth = (call: request.Test) => call.set("Authorization", `Bearer ${token}`);
@@ -442,7 +432,6 @@ describe("ReaderSessionModel", () => {
     await auth(app.get(path)).expect(404);
     await lookup().expect(404);
     expect(await sessions.findById(owner, visit.id)).toBeNull();
-    expect(await db.select().from(articles)).toHaveLength(1);
     await list().expect(200, []);
   });
 
