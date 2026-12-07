@@ -5,11 +5,11 @@ Quiescent uses **two separate database workflows**:
 - **Local database development:** Developers generate and apply Drizzle migrations when changing an existing database.
 - **Automated API testing (including CI):** Tests generate a fresh SQL schema from the TypeScript schema definitions and load it into isolated PGlite databases.
 
-The `apps/web/api/drizzle/` migration directory is **intentionally ignored by Git**. It is for local migration history, not an input to the CI test flow.
+The `apps/web/api/drizzle/` migration directory is **committed to Git**. It is the shared migration history for development, staging, and production, but is not an input to the current API test flow.
 
 ## 1. Local development: Drizzle migrations
 
-Use this workflow when you need to change the schema of an **existing development database**.
+Use this workflow when you need to change the schema of an **existing development database**. Include the reviewed migration SQL and metadata in the same PR as the schema change.
 
 1. Update the relevant TypeScript schema definition in `apps/web/api/schema/`.
 
@@ -29,11 +29,11 @@ Use this workflow when you need to change the schema of an **existing developmen
 
 5. Verify that the database schema and application behavior are correct.
 
-### Local migration history
+### Shared migration history
 
-- `apps/web/api/drizzle/` contains generated migration SQL files and Drizzle metadata. These files remain on your local machine but are **not committed to Git**.
-- You shouldn't delete your local `drizzle/` folder if you're still using its migration history to update an existing Neon database.
-- **Always inform, discuss, or tell the team when making any database schema changes**, since migration files are not shared through Git.
+- `apps/web/api/drizzle/` contains committed migration SQL files and Drizzle metadata. Commit both when generating a migration.
+- Preserve migration history that has already been applied; add a new migration rather than rewriting an applied one.
+- Coordinate database schema changes with the team and review their deployment order and compatibility.
 
 ## 2. API tests and CI: fresh PGlite databases
 
@@ -86,11 +86,14 @@ The generated `apps/web/api/test/database/schema.sql` file is ignored by Git bec
 
 ### Neon connectivity check
 
-`test/database/database.test.ts` also includes a separate read-only Neon health check (`SELECT 1`). It runs **only when `DATABASE_URL` is set** and is skipped otherwise. It verifies basic connectivity, not schema compatibility. Unlike the PGlite integration tests, this check contacts the configured Neon database.
+`test/database/database.test.ts` also includes a separate read-only Neon health check (`SELECT 1`). It currently runs unconditionally and contacts the configured Neon database; it verifies connectivity, not schema compatibility. The schema export step also currently requires a syntactically valid `DATABASE_URL` because it loads the Drizzle configuration.
+
+For isolated checks without Neon access, supply a dummy PostgreSQL URL for schema generation, then run Vitest excluding `test/database/database.test.ts`. Do not use production credentials for isolated tests. The normal `make test-api` command includes the live health check.
 
 ## 3. CI/CD and production database changes
 
 - **CI**: runs the automated test flow; it does not need checked-in `drizzle/` files.
-- **CD**: The deployment workflow has not been implemented or discussed yet and will be addressed in the future.
+- **Deployment**: Apply reviewed, committed migrations explicitly against the intended database before releasing dependent application changes. Netlify builds do not run migrations. See the [staging](netlify-staging.md) and [production](netlify-production.md) setup guides.
+- Verify committed migrations against a fresh test database separately: passing the exported-schema PGlite tests does not validate migration history.
 
 > Note: `drizzle-kit export` produces SQL to initialize a **fresh** database. It will not apply incremental schema changes on an existing database.

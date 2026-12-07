@@ -2,6 +2,8 @@
 
 The web UI and Express API deploy together to the existing `quiescent-staging` Netlify project (`d7d71a7c-b89a-47a3-abee-5dda6f006c91`). The site URL is `https://quiescent-staging.netlify.app`. The repository root is the build base; `netlify.toml` defines the build, publish directory, function, and redirects.
 
+The default build API URL remains staging. The `main` branch has an explicit production API URL override for the separate [production project](netlify-production.md). Both projects use Netlify's production deploy context; do not set a shared production-context API URL for both sites.
+
 The function uses Netlify's `nft` dependency tracing to include native dependencies such as Sharp, and the adapter strips the `/.netlify/functions/api` prefix before Express routes requests. Terraform defaults `staging_web_origins` to the staging site URL; ensure any local tfvars do not override it with an empty list. If staging CORS was added manually, import that configuration into the existing Terraform state before applying: `terraform import 'aws_s3_bucket_cors_configuration.photos["staging"]' quiescent-photos-094525992854-staging` (use shell-appropriate quoting).
 
 Connect `quiescent-app/quiescent` to the project and select `staging` as its production branch. Keep branch deploys and deploy previews disabled until they have distinct API origins and cookie policies. Merge deployment changes to `staging` before expecting an automatic deploy.

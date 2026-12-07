@@ -39,6 +39,8 @@ Environment files and database credentials are ignored by Git. Never expose
 
 ## Development commands
 
+Deployment setup: [staging](docs/netlify-staging.md) and [production with Cloudflare DNS](docs/netlify-production.md).
+
 Run the repository checks with:
 
 ```bash
@@ -61,9 +63,10 @@ make db-generate NAME=change-name
 make db-migrate
 ```
 
-API database tests apply the committed migrations to a fresh, embedded PGlite
-database, so `make test` does not require Neon credentials. The live Neon
-health query runs only when `DATABASE_URL` is configured.
+API model tests load an exported schema into fresh, embedded PGlite databases.
+The normal API test command also includes a live Neon health query and requires
+a configured database connection. See [database workflows](docs/database-workflows.md)
+for isolated checks without Neon access and for the separate migration workflow.
 
 ## Authentication API
 

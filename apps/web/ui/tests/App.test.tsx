@@ -24,6 +24,21 @@ vi.mock("../src/service/auth.service", () => ({
   logout: vi.fn(),
 }));
 
+vi.mock("../src/auth/authEvents", () => ({
+  subscribeToAuthLoss: vi.fn(() => () => undefined),
+}));
+
+vi.mock("../src/auth/tokenStore", () => ({
+  clearAccessToken: vi.fn(),
+}));
+
+vi.mock("../src/service/auth.service", () => ({
+  refreshSession: vi.fn().mockResolvedValue(null),
+  login: vi.fn(),
+  signUp: vi.fn(),
+  logout: vi.fn(),
+}));
+
 vi.mock("../src/hooks/use-mobile", () => ({
   useIsMobile: () => false,
 }));

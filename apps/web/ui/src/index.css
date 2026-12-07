@@ -285,7 +285,6 @@ body {
     padding: 26px 22px;
   }
 }
-
 /* Shared light/dark palette. Add .q-theme (plus .dark from usePublicTheme) to a page's root element.
    It's scoped to opted-in pages because the rest of the app has no dark colors yet. */
 .q-theme {

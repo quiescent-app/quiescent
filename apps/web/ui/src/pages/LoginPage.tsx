@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
@@ -7,10 +7,14 @@ import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPage
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+type ReturnLocation = { pathname?: string; search?: string; hash?: string };
+
 export default function LoginPage() {
   const { login, status } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const extensionId = new URLSearchParams(location.search).get("extensionId");
+  const returnTo = (location.state as { from?: ReturnLocation } | null)?.from;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +27,8 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login({ email, password });
+      const destination = returnTo ?? "/library";
+      if (!extensionId) navigate(destination, { replace: true });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Sign in failed. Try again.");
     } finally {
