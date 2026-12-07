@@ -13,7 +13,7 @@ export function createApp(): Express {
   const app = express();
 
   app.use(corsMiddleware());
-  app.post("/reader/resources", express.json({ limit: "512kb" }));
+  app.post("/reader/resources", express.json({ limit: "10mb" }));
   app.use(express.json({ limit: "16kb" }));
   app.use((req, res, next) => {
     const origin = process.env["WEB_ORIGIN"] ?? "http://localhost:5173";

@@ -60,7 +60,7 @@ describe("article API operations", () => {
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
     fetchMock.mockResolvedValue({ ok: true, status: 200 });
-    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
+    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("already-saved");
   });
 
   it("requires sign in when no session is available", async () => {
@@ -88,6 +88,7 @@ describe("article API operations", () => {
     expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/auth/extension-refresh");
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({ method: "POST", credentials: "include" });
     expect(stored.authSession).toEqual({ accessToken: token, email: "reader@example.com" });
+    expect((fetchMock.mock.calls[1]?.[0] as URL).pathname).toBe("/reader/resources");
     expect(fetchMock.mock.calls[1]?.[1]?.headers.get("Authorization")).toBe(`Bearer ${token}`);
   });
 });
