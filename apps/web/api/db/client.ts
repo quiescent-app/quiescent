@@ -10,7 +10,7 @@ import { readerAnnotations } from "../schema/readerAnnotation.schema.js";
 
 export function createDatabase(databaseUrl = getDatabaseUrl()) {
   const client = neon(databaseUrl);
-  return drizzle({ client, schema: { users, refreshTokens, articles, readerResources, readerSessions, readerAnnotations } });
+  return drizzle({ client, schema: { users, refreshTokens, readerResources, readerSessions, readerAnnotations } });
 }
 
 export type Database = ReturnType<typeof createDatabase>;
