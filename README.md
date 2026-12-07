@@ -107,9 +107,10 @@ generic `500` response.
 ## Web sign-in and extension connection
 
 Set `VITE_API_BASE_URL` in the web and extension `.env` files to the API
-origin. Set the extension's `VITE_WEB_BASE_URL` and the API's `WEB_ORIGIN` to
-the web app origin. Build and load the extension before using its sign-in
-button, which opens `/login` with the extension ID.
+base URL, including any path prefix such as `/api`. Set the extension's
+`VITE_WEB_BASE_URL` and the API's `WEB_ORIGIN` to the web app origin. Build and
+load the extension before using its sign-in button, which opens `/login` with
+the extension ID.
 
 After signing in or creating an account, the web app obtains a separate
 extension session from `/auth/extension-session` and sends it to the extension.

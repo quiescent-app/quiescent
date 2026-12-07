@@ -38,6 +38,7 @@ describe("article API operations", () => {
   });
 
   it("checks saved status using the authenticated by-url endpoint", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.example.com/api/");
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
@@ -49,7 +50,7 @@ describe("article API operations", () => {
     expect(await articles.checkArticle("https://example.com/story")).toBe("saved");
 
     const endpoint = fetchMock.mock.calls[0]?.[0] as URL;
-    expect(endpoint.pathname).toBe("/reader/resources/by-url");
+    expect(endpoint.pathname).toBe("/api/reader/resources/by-url");
     expect(endpoint.searchParams.get("url")).toBe("https://example.com/story#section");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("GET");
     expect(fetchMock.mock.calls[0]?.[1]?.headers.get("Authorization")).toBe(`Bearer ${token}`);
@@ -73,6 +74,7 @@ describe("article API operations", () => {
   });
 
   it("refreshes an expired access token using only the extension cookie", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.example.com/api");
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     const expired = `x.${btoa(JSON.stringify({ exp: 1 }))}.x`;
@@ -85,10 +87,10 @@ describe("article API operations", () => {
 
     expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
 
-    expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/auth/extension-refresh");
+    expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/api/auth/extension-refresh");
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({ method: "POST", credentials: "include" });
     expect(stored.authSession).toEqual({ accessToken: token, email: "reader@example.com" });
-    expect((fetchMock.mock.calls[1]?.[0] as URL).pathname).toBe("/reader/resources");
+    expect((fetchMock.mock.calls[1]?.[0] as URL).pathname).toBe("/api/reader/resources");
     expect(fetchMock.mock.calls[1]?.[1]?.headers.get("Authorization")).toBe(`Bearer ${token}`);
   });
 });

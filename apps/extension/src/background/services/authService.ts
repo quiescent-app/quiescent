@@ -1,5 +1,5 @@
 import type { AuthStatus } from "../../types/auth";
-import { apiOrigin, errorMessage } from "../api/apiClient";
+import { apiUrl, errorMessage } from "../api/apiClient";
 
 type Session = {
   accessToken: string;
@@ -57,7 +57,7 @@ async function refresh(session: Session): Promise<Session> {
   if (refreshPromise) return refreshPromise;
   const version = generation;
   refreshPromise = (async () => {
-    const response = await fetch(new URL("/auth/extension-refresh", apiOrigin()), {
+    const response = await fetch(apiUrl("/auth/extension-refresh"), {
       method: "POST",
       credentials: "include",
     });
@@ -105,11 +105,7 @@ export async function authenticatedRequest(
 ): Promise<Response> {
   let session = await readSession();
   if (!session) throw new SessionExpiredError("Sign in to save articles.");
-  const origin = apiOrigin();
-  const endpoint = new URL(path, origin);
-  if (endpoint.origin !== origin) {
-    throw new Error("Authenticated requests must use the configured API origin.");
-  }
+  const endpoint = apiUrl(path);
   if (expiresSoon(session.accessToken)) session = await refresh(session);
   const send = (accessToken: string) => {
     const headers = new Headers(options.headers);

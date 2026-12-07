@@ -1,27 +1,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiOrigin, errorMessage } from "../../../src/background/api/apiClient";
+import { apiUrl, errorMessage } from "../../../src/background/api/apiClient";
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("apiOrigin", () => {
-  it.each(["http://localhost:3000", "https://api.example.com/"])("accepts an HTTP(S) origin: %s", (origin) => {
-    vi.stubEnv("VITE_API_BASE_URL", ` ${origin} `);
-    expect(apiOrigin()).toBe(new URL(origin).origin);
+describe("apiUrl", () => {
+  it.each([
+    ["http://localhost:3000", "/auth/extension-refresh"],
+    ["https://api.example.com/", "/auth/extension-refresh"],
+    ["https://api.example.com/api", "/api/auth/extension-refresh"],
+    ["https://api.example.com/proxy/api/", "/proxy/api/auth/extension-refresh"],
+  ])("resolves requests under the API base URL %s", (baseUrl, pathname) => {
+    vi.stubEnv("VITE_API_BASE_URL", ` ${baseUrl} `);
+    expect(apiUrl("/auth/extension-refresh?source=extension").href)
+      .toBe(`${new URL(baseUrl).origin}${pathname}?source=extension`);
   });
 
   it.each([undefined, "", "   "])("requires configuration: %s", (origin) => {
     vi.stubEnv("VITE_API_BASE_URL", origin);
-    expect(apiOrigin).toThrow("API URL is not configured.");
+    expect(() => apiUrl("/resources")).toThrow("API URL is not configured.");
   });
 
-  it.each(["ftp://api.example.com", "https://api.example.com/path", "https://api.example.com/?query=1", "https://api.example.com/#hash"])("rejects a URL that is not an HTTP(S) origin: %s", (origin) => {
-    vi.stubEnv("VITE_API_BASE_URL", origin);
-    expect(apiOrigin).toThrow("API URL must be an HTTP(S) origin.");
+  it.each([
+    "ftp://api.example.com",
+    "https://reader:password@api.example.com/api",
+    "https://api.example.com/api?query=1",
+    "https://api.example.com/api#hash",
+  ])("rejects an invalid API base URL: %s", (baseUrl) => {
+    vi.stubEnv("VITE_API_BASE_URL", baseUrl);
+    expect(() => apiUrl("/resources")).toThrow("API URL must be an HTTP(S) base URL");
   });
 
   it("rejects malformed URLs", () => {
     vi.stubEnv("VITE_API_BASE_URL", "not a url");
-    expect(apiOrigin).toThrow();
+    expect(() => apiUrl("/resources")).toThrow();
   });
 });
 

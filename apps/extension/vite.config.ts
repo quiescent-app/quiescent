@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { build, loadEnv } from "vite";
+import { parseApiBaseUrl } from "./src/apiBaseUrl.ts";
 
 export default defineConfig(({ mode }) => ({
   plugins: [
@@ -36,12 +37,8 @@ export default defineConfig(({ mode }) => ({
         const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
         const manifestPath = fileURLToPath(new URL("./dist/manifest.json", import.meta.url));
         const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
-        if (env.VITE_API_BASE_URL) {
-          const api = new URL(env.VITE_API_BASE_URL);
-          if ((api.protocol !== "http:" && api.protocol !== "https:") ||
-            api.pathname !== "/" || api.search || api.hash) {
-            throw new Error("VITE_API_BASE_URL must be an HTTP(S) origin");
-          }
+        if (env.VITE_API_BASE_URL?.trim()) {
+          const api = parseApiBaseUrl(env.VITE_API_BASE_URL);
           manifest.host_permissions = [`${api.protocol}//${api.hostname}/*`];
         }
 
