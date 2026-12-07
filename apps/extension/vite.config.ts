@@ -35,12 +35,13 @@ export default defineConfig(({ mode }) => ({
       apply: "build",
       closeBundle() {
         const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
-        if (!env.VITE_API_BASE_URL?.trim()) return;
-
-        const api = parseApiBaseUrl(env.VITE_API_BASE_URL);
         const manifestPath = fileURLToPath(new URL("./dist/manifest.json", import.meta.url));
         const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
-        manifest.host_permissions = [`${api.protocol}//${api.hostname}/*`];
+        if (env.VITE_API_BASE_URL?.trim()) {
+          const api = parseApiBaseUrl(env.VITE_API_BASE_URL);
+          manifest.host_permissions = [`${api.protocol}//${api.hostname}/*`];
+        }
+
         const web = new URL(env.VITE_WEB_BASE_URL || "http://localhost:5173");
         manifest.externally_connectable = { matches: [`${web.protocol}//${web.hostname}/*`] };
         writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);

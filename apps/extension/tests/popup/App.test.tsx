@@ -5,18 +5,35 @@ import App from "../../src/popup/App";
 const sendMessage = vi.fn();
 const query = vi.fn();
 const captureContent = vi.fn();
+const executeScript = vi.fn();
 const startProgress = vi.fn();
 const addRuntimeListener = vi.fn();
 const activatedListeners = new Set<() => void>();
 beforeEach(() => {
-  sendMessage.mockReset(); query.mockReset(); activatedListeners.clear();
+  sendMessage.mockReset();
+  query.mockReset();
+  activatedListeners.clear();
+  executeScript.mockReset().mockResolvedValue([]);
   startProgress.mockReset().mockResolvedValue({ ok: true, progress: 36 });
   addRuntimeListener.mockReset();
   captureContent.mockReset().mockResolvedValue({ ok: true, url: "https://example.com/story#section", content: "<article><h1>Story</h1></article>" });
   sendMessage.mockResolvedValue({ ok: true, result: { authenticated: false } });
   query.mockResolvedValue([{ id: 7, title: "Story", url: "https://example.com/story" }]);
-  vi.stubGlobal("chrome", { runtime: { id: "abcdefghijklmnopabcdefghijklmnop", sendMessage, onMessage: { addListener: addRuntimeListener, removeListener: vi.fn() } }, tabs: { query, sendMessage: (tabId: number, message: { type: string }, options: unknown) =>
-    (message.type === "START_READING_PROGRESS" ? startProgress : captureContent)(tabId, message, options), onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() }, onUpdated: { addListener: vi.fn(), removeListener: vi.fn() } } });
+  vi.stubGlobal("chrome", {
+    runtime: {
+      id: "abcdefghijklmnopabcdefghijklmnop",
+      sendMessage,
+      onMessage: { addListener: addRuntimeListener, removeListener: vi.fn() },
+    },
+    scripting: { executeScript },
+    tabs: {
+      query,
+      sendMessage: (tabId: number, message: { type: string }, options: unknown) =>
+        (message.type === "START_READING_PROGRESS" ? startProgress : captureContent)(tabId, message, options),
+      onActivated: { addListener: vi.fn((listener: () => void) => activatedListeners.add(listener)), removeListener: vi.fn() },
+      onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    },
+  });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -68,6 +85,30 @@ describe("popup auth handoff", () => {
     await screen.findByRole("alert");
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
+  it("injects the content script when the active tab has no message listener", async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } })
+      .mockResolvedValueOnce({ ok: true, result: "not-saved" })
+      .mockResolvedValueOnce({ ok: true, result: "saved" });
+    captureContent.mockRejectedValueOnce(new Error("Could not establish connection. Receiving end does not exist."));
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeDefined();
+    expect(executeScript).toHaveBeenCalledWith({
+      target: { tabId: 7, frameIds: [0] },
+      files: ["content.js"],
+    });
+    expect(captureContent).toHaveBeenCalledTimes(2);
+  });
+  it("handles a duplicate returned when saving", async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" }).mockResolvedValueOnce({ ok: true, result: "already-saved" });
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    expect(await screen.findByRole("button", { name: "Already saved" })).toBeDefined();
+  });
   it("explains when Readability cannot find an article", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: "not-saved" });
     captureContent.mockResolvedValue({ ok: false, url: "https://example.com/story" });
@@ -87,6 +128,16 @@ describe("popup auth handoff", () => {
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Could not save. Try again.");
     expect(save.hasAttribute("disabled")).toBe(false);
+  });
+  it("shows a save error returned by the API", async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } })
+      .mockResolvedValueOnce({ ok: true, result: "not-saved" })
+      .mockResolvedValueOnce({ ok: false, message: "Request body is too large" });
+    render(<App />);
+    const save = await screen.findByRole("button", { name: "Add to Quiescent" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Request body is too large");
   });
   it("asks for sign in when the article lookup finds an expired session", async () => {
     sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: false, authRequired: true });
