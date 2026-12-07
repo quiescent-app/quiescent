@@ -198,7 +198,9 @@ describe("popup reading progress", () => {
   it("shows and updates progress without requiring a click", async () => {
     render(<App />);
     const bar = await screen.findByRole("progressbar", { name: "Reading progress" });
+    const marker = bar.querySelector<SVGSVGElement>('svg[aria-hidden="true"]');
     expect(bar.getAttribute("aria-valuenow")).toBe("36");
+    expect(marker?.style.left).toBe("36%");
     expect(startProgress).toHaveBeenCalledWith(7, { type: "START_READING_PROGRESS" }, { frameId: 0 });
 
     const listener = addRuntimeListener.mock.calls[0][0];
@@ -207,6 +209,7 @@ describe("popup reading progress", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("36");
     act(() => { listener(update, { tab: { id: 7 }, frameId: 0 }); });
     expect(bar.getAttribute("aria-valuenow")).toBe("58");
+    expect(marker?.style.left).toBe("58%");
   });
 
   it("ignores a late result from a tab the reader has left", async () => {
