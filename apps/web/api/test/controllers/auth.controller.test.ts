@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { authController } from "../../controller/auth.controller.js";
 import { AppError, HttpStatus } from "../../errors/appError.js";
@@ -32,7 +32,11 @@ function makeResponse(): Response {
 }
 
 describe("AuthController", () => {
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => vi.stubEnv("API_BASE_PATH", ""));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   it("should register credentials and return status code 201 with session data", async () => {
     const register = vi.spyOn(authService, "register").mockResolvedValue(authResult);

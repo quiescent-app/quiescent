@@ -1,0 +1,193 @@
+.q-theme.workspace,
+.q-theme.workspace-sidebar {
+  --workspace-serif: "Cormorant Garamond", Garamond, Georgia, serif;
+  --workspace-header: 3.375rem;
+  --workspace-reading-bg: #e4edf8;
+  --workspace-finished-bg: #cbe4db;
+  --workspace-finished: #396554;
+  --library-background: var(--q-ground);
+  --library-foreground: var(--q-ink);
+  --library-border: var(--q-rule);
+  --library-muted-foreground: var(--q-muted);
+  --library-accent: var(--workspace-finished-bg);
+  --library-accent-foreground: var(--q-ink);
+  --library-icon: var(--q-harbor);
+  --sidebar: var(--q-sidebar);
+  --sidebar-foreground: var(--q-ink);
+  --sidebar-border: var(--q-rule);
+  --sidebar-accent: var(--workspace-reading-bg);
+  --sidebar-accent-foreground: var(--q-harbor);
+  --sidebar-primary: var(--q-ink);
+  --sidebar-primary-foreground: var(--q-on-ink);
+  --sidebar-ring: var(--q-harbor);
+  --card: var(--q-surface);
+  --card-foreground: var(--q-ink);
+  --background: var(--q-surface);
+  --foreground: var(--q-ink);
+  font-family: "Open Sans Variable", "Open Sans", sans-serif;
+}
+
+.q-theme.workspace.dark,
+.q-theme.workspace-sidebar.dark {
+  --workspace-reading-bg: #202f48;
+  --workspace-finished-bg: #203a36;
+  --workspace-finished: #a8d5c4;
+}
+
+.workspace {
+  padding-top: var(--workspace-header);
+  background: var(--q-ground);
+  color: var(--q-ink);
+}
+
+.workspace [data-slot="sidebar-container"] {
+  top: var(--workspace-header);
+  height: calc(100dvh - var(--workspace-header));
+}
+
+.workspace-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--workspace-header);
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--q-rule);
+  background: var(--q-surface);
+}
+
+.workspace-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font: 700 1.5rem/1 var(--workspace-serif);
+}
+
+.workspace:not(.dark) .workspace-logo {
+  filter: url("#workspace-logo-mint");
+}
+
+.workspace-title {
+  font-family: var(--workspace-serif, "Cormorant Garamond", Georgia, serif);
+  font-weight: 700;
+}
+
+.workspace :focus-visible,
+.workspace-sidebar :focus-visible {
+  outline: 2px solid var(--q-harbor);
+  outline-offset: 3px;
+}
+
+.library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  margin-block: 0.875rem;
+  color: var(--q-text);
+  font-size: 0.875rem;
+}
+
+.library-controls label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.library-controls select {
+  min-width: 0;
+  max-width: min(13rem, 62vw);
+  min-height: 2.25rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--q-field-rule);
+  border-radius: 0.5rem;
+  background: var(--q-surface);
+  color: var(--q-ink);
+}
+
+.library-controls label:last-of-type select {
+  min-width: min(12rem, 50vw);
+}
+
+.library-controls button {
+  min-height: 2.25rem;
+  color: var(--q-harbor);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.library-lane,
+.library-status-label {
+  --lane-ground: var(--workspace-reading-bg);
+  --lane-ink: var(--q-harbor);
+}
+
+.library-lane {
+  min-width: 0;
+  padding: 0.625rem;
+  border-radius: 0.875rem;
+  background: var(--lane-ground);
+}
+
+.library-lane[data-state="not_started"],
+.library-status-label[data-state="not_started"] {
+  --lane-ground: var(--q-later-bg);
+  --lane-ink: var(--q-later);
+}
+
+.library-lane[data-state="finished"],
+.library-status-label[data-state="finished"] {
+  --lane-ground: var(--workspace-finished-bg);
+  --lane-ink: var(--workspace-finished);
+}
+
+.library-lane > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem 0.625rem;
+  color: var(--lane-ink);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-lane h2 {
+  font: 700 1.625rem/1.15 var(--workspace-serif);
+}
+
+.library-status-label {
+  padding: 0.125rem 0.55rem;
+  border-radius: 999px;
+  background: var(--lane-ground);
+  color: var(--lane-ink);
+}
+
+.library-card {
+  padding: 0.8rem;
+  border: 1px solid var(--q-rule);
+  border-radius: 0.625rem;
+  background: var(--q-surface);
+  color: var(--q-ink);
+}
+
+.library-card a:hover {
+  color: var(--q-harbor);
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+.library-progress-marker {
+  position: absolute;
+  top: 50%;
+  width: 1.125rem;
+  height: 1.125rem;
+  transform: translate(-50%, -50%);
+  fill: var(--workspace-finished-bg);
+  stroke: var(--q-ink);
+  stroke-width: 1.4;
+}

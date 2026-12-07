@@ -25,7 +25,8 @@ describe("ReaderResourceModel", () => {
   let other: ReaderOwner;
   const resources = new ReaderResourceModel();
   const input = { sourceType: "url", url: "https://example.com/article", sourceDomain: "example.com", title: "Article" } as const;
-  const createResource = () => resources.create(owner, input);
+  const article = { url: input.url, sourceDomain: input.sourceDomain, title: input.title, content: "Article text." };
+  const createResource = async () => (await resources.create(owner, article))!.resource;
 
   beforeEach(async () => {
     ({ client, database: db } = await createTestDatabase());
@@ -39,15 +40,24 @@ describe("ReaderResourceModel", () => {
     state.current = undefined;
   });
 
-  it("should create resources with defaults and enforce URL uniqueness per user", async () => {
-    const resource = await createResource();
-    expect(resource).toMatchObject({ ...input, userId: owner.userId, status: "not_started", lastAccessedAt: null, pdfObjectReference: null });
+  it("should save article content and reuse an existing URL for the same user", async () => {
+    const result = await resources.create(owner, article);
+    expect(result?.created).toBe(true);
+    const { resource } = result!;
+    expect(resource).toMatchObject({ ...input, userId: owner.userId, status: "not_started", lastAccessedAt: null, pdfObjectReference: null, content: article.content });
     expect(resource.createdAt).toBeInstanceOf(Date);
     expect(resource.updatedAt).toBeInstanceOf(Date);
     expect(await resources.findById(owner, resource.id)).toEqual(resource);
     expect(await resources.findById(owner, crypto.randomUUID())).toBeNull();
-    await expect(createResource()).rejects.toMatchObject({ cause: { code: "23505", constraint: "reader_user_url_unique" } });
-    expect((await resources.create(other, input)).id).not.toBe(resource.id);
+    expect(await resources.create(owner, { ...article, content: "Replacement text." })).toEqual({ resource, created: false });
+    expect((await resources.create(other, article))?.resource.id).not.toBe(resource.id);
+  });
+
+  it("should read saved URL content from the resource", async () => {
+    const content = "First paragraph.\n\nSecond paragraph.";
+    const [resource] = await db.insert(readerResources).values({ ...input, userId: owner.userId, content }).returning();
+
+    expect(await resources.findById(owner, resource!.id)).toMatchObject({ content });
   });
 
   it.each(["not_started", "reading", "finished"] as const)("should list only the user's %s resources, ordered by last access and creation time", async (status) => {
@@ -62,17 +72,16 @@ describe("ReaderResourceModel", () => {
     expect((await resources.list(owner, status)).map((row) => row.id)).toEqual([rows[1]!.id, rows[0]!.id, rows[3]!.id, rows[2]!.id]);
   });
 
-  it.each(["matching", "nonmatching", "empty"] as const)("should update status only when the supplied conditions match (%s)", async (mode) => {
+  it("should save resource status and modification time without changing access time", async () => {
     const resource = await createResource();
-    const allowed = mode === "matching" ? ["not_started"] as const : mode === "nonmatching" ? ["finished"] as const : [];
-    const changed = await resources.setStatus(owner, resource.id, "finished", allowed);
-    if (mode === "matching") {
-      expect(changed).toMatchObject({ status: "finished", lastAccessedAt: resource.lastAccessedAt });
-      expect(await resources.findById(owner, resource.id)).toEqual(changed);
-    } else {
-      expect(changed).toBeNull();
-      expect(await resources.findById(owner, resource.id)).toEqual(resource);
-    }
+    const changed = await resources.setStatus(owner, resource.id, "finished");
+    expect(changed).toMatchObject({ status: "finished", lastAccessedAt: resource.lastAccessedAt });
+    expect(changed!.updatedAt.getTime()).toBeGreaterThanOrEqual(resource.updatedAt.getTime());
+    expect(await resources.findById(owner, resource.id)).toEqual(changed);
+    expect(await resources.setStatus(owner, resource.id, "reading")).toMatchObject({ status: "reading" });
+    expect(await resources.setStatus(owner, resource.id, "finished", ["finished"])).toBeNull();
+    expect(await resources.setStatus(owner, resource.id, "finished", ["reading"])).toMatchObject({ status: "finished" });
+    expect(await resources.setStatus(owner, crypto.randomUUID(), "finished")).toBeNull();
   });
 
   it("should prevent reading or changing another user's records", async () => {
@@ -89,9 +98,11 @@ describe("ReaderResourceModel", () => {
   });
 
   it("should store PDF placeholders without allowing an upload reference", async () => {
-    const resource = await resources.create(owner, { sourceType: "pdf", title: "PDF placeholder", url: null, sourceDomain: null });
+    const [resource] = await db.insert(readerResources).values({
+      userId: owner.userId, sourceType: "pdf", title: "PDF placeholder",
+    }).returning();
     expect(resource).toMatchObject({ status: "not_started", pdfObjectReference: null });
-    await expect(db.update(readerResources).set({ pdfObjectReference: "private-key" }).where(eq(readerResources.id, resource.id)))
+    await expect(db.update(readerResources).set({ pdfObjectReference: "private-key" }).where(eq(readerResources.id, resource!.id)))
       .rejects.toMatchObject({ cause: { code: "23514" } });
   });
 

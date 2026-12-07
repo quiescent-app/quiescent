@@ -118,4 +118,6 @@ After signing in or creating an account, the web app obtains a separate
 extension session from `/auth/extension-session` and sends it to the extension.
 The extension accepts messages only from the configured web origin and stores
 its tokens in trusted Chrome storage. It refreshes its own session and sends
-an access token with `POST /articles` when saving the active page.
+an access token with `GET /reader/resources/by-url` to check whether the active
+page has a saved snapshot and `POST /reader/resources` to save the article HTML
+extracted by Mozilla Readability.

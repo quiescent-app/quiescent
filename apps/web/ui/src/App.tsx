@@ -1,33 +1,39 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { createRoutesFromElements, Navigate, Route } from "react-router-dom";
 
 import ProtectedRoute from "@/auth/ProtectedRoute";
 import GuestRoute from "@/auth/GuestRoute";
 import AppLayout from "@/layout";
 
+import PrivacyPage from "./pages/PrivacyPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import LibraryPage from "@/pages/LibraryPage";
-import AccountPage from "@/pages/AccountPage";
+import ReaderPage from "@/pages/ReaderPage";
+import AccountPage from "@/pages/account/AccountPage";
+import LandingPage from "@/pages/landing/LandingPage";
 
-export default function App() {
-  return (
-    <Routes>
-      {/* Public routes */}
-      <Route element={<GuestRoute />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
+
+import "@/styles/landingPage.css";
+
+export default createRoutesFromElements(
+  <>
+    {/* Public routes */}
+    <Route path="/" element={<LandingPage />} />
+    <Route path="/privacy" element={<PrivacyPage />} />
+    <Route element={<GuestRoute />}>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+    </Route>
+
+    {/* Protected routes */}
+    <Route element={<ProtectedRoute />}>
+      <Route element={<AppLayout />}>
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/library/read/:articleId" element={<ReaderPage />} />
+        <Route path="/account" element={<AccountPage />} />
       </Route>
+    </Route>
 
-      {/* Protected routes */}
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/account" element={<AccountPage />} />
-        </Route>
-      </Route>
-
-      <Route path="/" element={<Navigate to="/library" replace />} />
-      <Route path="*" element={<Navigate to="/library" replace />} />
-    </Routes>
-  );
-}
+    <Route path="*" element={<Navigate to="/library" replace />} />
+  </>,
+);
