@@ -64,14 +64,14 @@ export class ReaderResourceService {
       (resource.status === "finished" && nextStatus === "reading"))) {
       throw new AppError(HttpStatus.BAD_REQUEST, "Resource status can only change between reading and finished");
     }
-    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus);
+    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus, [resource.status]);
     if (!updated) throw new AppError(HttpStatus.NOT_FOUND, "Reader resource not found");
     return updated;
   }
 
   async setLibraryStatus(userId: string, id: string, status: unknown) {
     const nextStatus = this.validateStatus(status);
-    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus);
+    const updated = await readerResourceModel.setStatus({ userId }, id, nextStatus, ["not_started", "reading", "finished"]);
     if (!updated) throw new AppError(HttpStatus.NOT_FOUND, "Reader resource not found");
     return updated.status;
   }

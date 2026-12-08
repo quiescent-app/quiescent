@@ -59,6 +59,10 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       setStatus("unauthenticated");
     }
   }, []);
+  const updateProfile = useCallback(async (displayName: string) => {
+    const updated = await requestProfileUpdate(displayName);
+    setUser((current) => current?.id === updated.id ? updated : current);
+  }, []);
 
   const updateProfile = useCallback(async (displayName: string) => {
     const updated = await requestProfileUpdate(displayName);

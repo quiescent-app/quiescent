@@ -14,7 +14,6 @@ type PageState = "loading" | "ready" | "unsupported" | "unavailable";
 type SessionState = "loading" | "signed-out" | "signed-in";
 type SaveState = "ready" | "saving" | "saved" | "already-saved" | "error";
 type ArticleReply = { ok: boolean; result?: "saved" | "not-saved" | "already-saved"; authRequired?: boolean; message?: string };
-
 const saveLabels: Record<SaveState, string> = {
   ready: "Add to Quiescent",
   saving: "Saving…",
@@ -24,7 +23,6 @@ const saveLabels: Record<SaveState, string> = {
 };
 
 const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
-
 async function getArticleContent(tabId: number): Promise<ArticleContentResponse | undefined> {
   try {
     return await chrome.tabs.sendMessage(tabId, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 });
@@ -305,11 +303,15 @@ function App() {
         {pageState === "unsupported" && <p className="status-copy page-status" role="status">Open a regular website to save an article.</p>}
         {pageState === "unavailable" && <p className="status-copy page-status" role="status">This page can't be checked. Reopen Quiescent to try again.</p>}
         {pageState === "ready" && article && (
-          <article className="article-card">
-            <h2 title={article.title}>{article.title}</h2>
-            <p className="article-source" title={article.url}>{article.source}</p>
-            {readingProgress}
-          </article>
+          <>
+            <p className="preview-label">Current page</p>
+            <article className="article-card">
+              <p className="article-source">{article.source}</p>
+              <h2>{article.title}</h2>
+              <p className="article-url" title={article.url}>{article.url}</p>
+              {readingProgress}
+            </article>
+          </>
         )}
 
         {pageState === "unsupported" && progressState.status === "tracking" && readingProgress}

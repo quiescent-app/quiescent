@@ -8,7 +8,6 @@ import routes from "../src/App";
 import AuthProvider from "../src/auth/AuthProvider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { refreshSession } from "../src/service/auth.service";
-
 vi.mock("../src/auth/authEvents", () => ({
   subscribeToAuthLoss: vi.fn(() => () => undefined),
 }));

@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 
@@ -51,15 +51,19 @@ export class ReaderResourceModel {
   }
 
   /**
-   * Saves this user's resource status and updates its modification time.
+   * Saves this user's resource status if its current status is allowed.
    * Returns the updated resource, or null if nothing matches.
    */
   async setStatus(
     owner: ReaderOwner, id: string, status: ReaderResource["status"],
+    allowedPredecessors: readonly ReaderResource["status"][] = ["not_started", "reading", "finished"],
   ): Promise<ReaderResource | null> {
     const [resource] = await database.update(readerResources)
       .set({ status, updatedAt: sql`clock_timestamp()` })
-      .where(and(eq(readerResources.id, id), eq(readerResources.userId, owner.userId)))
+      .where(and(
+        eq(readerResources.id, id), eq(readerResources.userId, owner.userId),
+        inArray(readerResources.status, [...allowedPredecessors]),
+      ))
       .returning();
     return resource ?? null;
   }

@@ -193,7 +193,6 @@ describe("popup auth handoff", () => {
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_ARTICLE" }));
   });
 });
-
 describe("popup reading progress", () => {
   it("shows and updates progress without requiring a click", async () => {
     render(<App />);

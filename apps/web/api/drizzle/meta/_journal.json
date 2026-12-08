@@ -8,6 +8,13 @@
       "when": 1796525724196,
       "tag": "0000_reader-annotations",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796599756194,
+      "tag": "0001_reader-annotations-and-progress",
+      "breakpoints": true
     }
   ]
 }

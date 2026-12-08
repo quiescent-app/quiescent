@@ -149,7 +149,7 @@ describe("ReaderResourceService", () => {
     mocks.readerResourceModel.findById.mockResolvedValue({ ...resource, status: from });
     mocks.readerResourceModel.setStatus.mockResolvedValue(updated);
     await expect(service.setStatus(userId, resource.id, to)).resolves.toBe(updated);
-    expect(mocks.readerResourceModel.setStatus).toHaveBeenCalledExactlyOnceWith(owner, resource.id, to);
+    expect(mocks.readerResourceModel.setStatus).toHaveBeenCalledExactlyOnceWith(owner, resource.id, to, [from]);
   });
 
   it.each([
