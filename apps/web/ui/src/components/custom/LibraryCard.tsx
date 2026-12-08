@@ -44,6 +44,7 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
       setStatusUpdate("error");
     }
   }
+
   async function confirmDelete() {
     if (deleting) return;
     setDeleteState("deleting");

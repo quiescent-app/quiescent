@@ -100,10 +100,7 @@ export class ReaderSessionService {
     } else if (failureCode !== null) {
       throw new AppError(HttpStatus.BAD_REQUEST, "Failure code must be null for non-failed sessions");
     }
-    const updated = await readerSessionModel.setStatus({ userId }, id, status, {
-      allowedPredecessors: [session.status],
-      requireUsableSource: status !== "failed",
-    }, failureCode);
+    const updated = await readerSessionModel.setStatus({ userId }, id, status, failureCode);
     if (!updated) throw new AppError(HttpStatus.CONFLICT, "Reader session could not be updated");
     return updated;
   }

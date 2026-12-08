@@ -188,15 +188,7 @@ function createPhotoStorage(): S3Storage {
   if (!region || !bucket) {
     throw new Error("AWS_REGION and S3_PHOTO_BUCKET are required for photo storage");
   }
-  const accessKeyId = process.env["S3_ACCESS_KEY_ID"];
-  const secretAccessKey = process.env["S3_SECRET_ACCESS_KEY"];
-  if (process.env["NODE_ENV"] === "production" && (!accessKeyId || !secretAccessKey)) {
-    throw new Error("S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required in production");
-  }
-  const credentials = accessKeyId && secretAccessKey
-    ? { accessKeyId, secretAccessKey, ...(process.env["S3_SESSION_TOKEN"] ? { sessionToken: process.env["S3_SESSION_TOKEN"] } : {}) }
-    : undefined;
-  return createS3Storage(new S3Client({ region, credentials }), bucket);
+  return createS3Storage(new S3Client({ region }), bucket);
 }
 
 /** Decode the full image and confirm its type, dimensions, and single-frame policy. */

@@ -1,15 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, exists, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, lt, or, sql } from "drizzle-orm";
 import { database } from "../db/client.js";
 import { readerResources, type ReaderResource } from "../schema/readerResource.schema.js";
 import { readerSessions, type ReaderSession } from "../schema/readerSession.schema.js";
 import type { ReaderOwner } from "./readerResource.model.js";
 
 export type ReaderProgressInput = Pick<ReaderSession, "progress" | "scrollOffset" | "pageNumber">;
-export type ReaderSessionStatusConditions = {
-  allowedPredecessors: readonly ReaderSession["status"][];
-  requireUsableSource: boolean;
-};
 export type OpeningResourceStatusChange = {
   from: ReaderResource["status"];
   to: ReaderResource["status"];
@@ -40,23 +36,18 @@ export class ReaderSessionModel {
   ): Promise<ReaderSession | null> {
     const owned = and(eq(readerResources.id, resourceId), eq(readerResources.userId, owner.userId));
     const resourceSessions = and(eq(readerSessions.resourceId, resourceId), eq(readerSessions.userId, owner.userId));
+    const openSession = database.select({ id: readerSessions.id }).from(readerSessions)
+      .where(and(resourceSessions, isNull(readerSessions.endedAt)));
     const id = randomUUID();
-    const usable = and(owned, usableSource(), sql`NOT EXISTS (
-      SELECT 1 FROM reader_sessions AS previous
-      WHERE previous.id = (SELECT id FROM reader_sessions
-        WHERE resource_id = ${resourceId} AND user_id = ${owner.userId}
-        ORDER BY created_at DESC NULLS LAST, id DESC NULLS LAST LIMIT 1)
-      AND ((${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
-        OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL))
+    const usable = and(owned, usableSource(), sql`NOT ${exists(openSession)}`, sql`NOT (
+      (${readerResources.sourceType} = 'url' AND previous.page_number IS NOT NULL)
+      OR (${readerResources.sourceType} = 'pdf' AND previous.scroll_offset IS NOT NULL AND previous.page_number IS NULL)
     )`);
     const selected = and(resourceSessions, eq(readerSessions.id, id));
     const openedAt = sql`(SELECT created_at FROM reader_sessions WHERE id = ${id} AND user_id = ${owner.userId})`;
     const initialProgress = sql`COALESCE(previous.progress, 0)`;
-    const [, , , , inserted] = await database.batch([
+    const [, , , inserted] = await database.batch([
       database.select({ id: readerResources.id }).from(readerResources).where(owned).for("update"),
-      database.update(readerSessions).set({ endedAt: sql`clock_timestamp()`, updatedAt: sql`clock_timestamp()` })
-        .where(and(resourceSessions, isNull(readerSessions.endedAt),
-          exists(database.select({ id: readerResources.id }).from(readerResources).where(usable)))),
       database.execute(sql`WITH visit AS MATERIALIZED (SELECT clock_timestamp() AS opened_at)
         INSERT INTO ${readerSessions}
           (id, user_id, resource_id, initial_progress, progress,
@@ -123,11 +114,6 @@ export class ReaderSessionModel {
       end ? undefined : sql`NOT ${samePosition}`,
       expectedStatus === undefined ? undefined : eq(readerSessions.status, expectedStatus),
       sql`(${readerSessions.status} <> 'completed' OR ${input.progress} = 100)`,
-      exists(database.select({ id: readerResources.id }).from(readerResources).where(and(
-        eq(readerResources.id, readerSessions.resourceId), eq(readerResources.userId, owner.userId), usableSource(),
-        sql`((${readerResources.sourceType} = 'url' AND ${input.pageNumber}::integer IS NULL)
-          OR (${readerResources.sourceType} = 'pdf' AND ${input.scrollOffset}::integer IS NULL))`,
-      ))),
     )).returning();
     if (input.progress !== 100) return (await writeCheckpoint)[0] ?? null;
 
@@ -153,24 +139,17 @@ export class ReaderSessionModel {
   }
 
   /**
-   * Changes an open session's status using the conditions supplied by the caller.
-   * Returns the updated session, or null if no session meets those conditions.
+   * Saves status, failure code, and modification time for this user's open session.
+   * Returns the updated session, or null if it is missing, belongs to another user, or has ended.
    */
   async setStatus(
     owner: ReaderOwner, id: string, status: ReaderSession["status"],
-    conditions: ReaderSessionStatusConditions,
     failureCode: ReaderSession["failureCode"] = null,
   ): Promise<ReaderSession | null> {
     const [session] = await database.update(readerSessions).set({
       status, failureCode, updatedAt: sql`clock_timestamp()`,
     }).where(and(
       eq(readerSessions.id, id), eq(readerSessions.userId, owner.userId), isNull(readerSessions.endedAt),
-      inArray(readerSessions.status, [...conditions.allowedPredecessors]),
-      conditions.requireUsableSource ? exists(database.select({ id: readerResources.id }).from(readerResources).where(and(
-        eq(readerResources.id, readerSessions.resourceId), eq(readerResources.userId, owner.userId), usableSource(),
-        sql`((${readerResources.sourceType} = 'url' AND ${readerSessions.pageNumber} IS NULL)
-          OR (${readerResources.sourceType} = 'pdf' AND ${readerSessions.scrollOffset} IS NULL))`,
-      ))) : undefined,
     )).returning();
     return session ?? null;
   }

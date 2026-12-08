@@ -79,8 +79,6 @@ describe("ReaderResourceModel", () => {
     expect(changed!.updatedAt.getTime()).toBeGreaterThanOrEqual(resource.updatedAt.getTime());
     expect(await resources.findById(owner, resource.id)).toEqual(changed);
     expect(await resources.setStatus(owner, resource.id, "reading")).toMatchObject({ status: "reading" });
-    expect(await resources.setStatus(owner, resource.id, "finished", ["finished"])).toBeNull();
-    expect(await resources.setStatus(owner, resource.id, "finished", ["reading"])).toMatchObject({ status: "finished" });
     expect(await resources.setStatus(owner, crypto.randomUUID(), "finished")).toBeNull();
   });
 
@@ -88,7 +86,7 @@ describe("ReaderResourceModel", () => {
     const resource = await createResource();
     expect(await resources.findById(other, resource.id)).toBeNull();
     expect(await resources.list(other, "not_started")).toEqual([]);
-    expect(await resources.setStatus(other, resource.id, "finished", ["not_started"])).toBeNull();
+    expect(await resources.setStatus(other, resource.id, "finished")).toBeNull();
     expect(await resources.delete(other, resource.id)).toBe(false);
     expect(await resources.findById(owner, resource.id)).toEqual(resource);
   });

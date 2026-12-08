@@ -28,7 +28,6 @@ describe("ReaderSessionService", () => {
   };
   const session: ReaderSession = {
     id: "00000000-0000-4000-8000-000000000003", userId, resourceId: resource.id,
-    navigationState: "resource",
     initialProgress: 0, progress: 40, progressRevision: 0, scrollOffset: 100, pageNumber: null,
     status: "active", failureCode: null, endedAt: null,
     createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
@@ -184,10 +183,7 @@ describe("ReaderSessionService", () => {
     const updated = { ...session, status: to, progress: 100 };
     mocks.sessions.setStatus.mockResolvedValue(updated);
     await expect(service.setStatus(userId, session.id, to)).resolves.toBe(updated);
-    expect(mocks.sessions.setStatus).toHaveBeenCalledExactlyOnceWith(owner, session.id, to, {
-      allowedPredecessors: [from],
-      requireUsableSource: true,
-    }, null);
+    expect(mocks.sessions.setStatus).toHaveBeenCalledExactlyOnceWith(owner, session.id, to, null);
     expect(mocks.sessions.updateProgress).not.toHaveBeenCalled();
   });
 
@@ -195,10 +191,7 @@ describe("ReaderSessionService", () => {
     const updated = { ...session, status: "failed", failureCode: code };
     mocks.sessions.setStatus.mockResolvedValue(updated);
     await expect(service.setStatus(userId, session.id, "failed", code)).resolves.toBe(updated);
-    expect(mocks.sessions.setStatus).toHaveBeenCalledExactlyOnceWith(owner, session.id, "failed", {
-      allowedPredecessors: ["active"],
-      requireUsableSource: false,
-    }, code);
+    expect(mocks.sessions.setStatus).toHaveBeenCalledExactlyOnceWith(owner, session.id, "failed", code);
   });
 
   it.each([

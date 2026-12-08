@@ -1,11 +1,15 @@
-export function apiOrigin(): string {
+import { parseApiBaseUrl } from "../../apiBaseUrl";
+
+export function apiUrl(path: string): URL {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
   if (!configured) throw new Error("API URL is not configured.");
-  const url = new URL(configured);
-  if (!["http:", "https:"].includes(url.protocol) || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("API URL must be an HTTP(S) origin.");
+  const base = parseApiBaseUrl(configured);
+  // A single leading slash refers to the API root. Preserve // for the origin check.
+  const endpoint = new URL(path.trim().replace(/^\/(?![/\\])/, "./"), base);
+  if (endpoint.origin !== base.origin) {
+    throw new Error("Authenticated requests must use the configured API origin.");
   }
-  return url.origin;
+  return endpoint;
 }
 
 export async function errorMessage(response: Response): Promise<string> {

@@ -13,6 +13,7 @@ export async function setLibraryItemStatus(id: string, status: LibraryItem["stat
   });
   return result.status;
 }
+
 export async function deleteLibraryItem(id: string) {
   try {
     await apiRequest<void>(`reader/resources/${encodeURIComponent(id)}`, { method: "DELETE" });

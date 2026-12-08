@@ -3,7 +3,6 @@ import express, { type Express } from "express";
 import { AppError, HttpStatus } from "./errors/appError.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import authRouter from "./routes/auth.routes.js";
-import { articleRouter } from "./routes/article.routes.js";
 import { libraryRouter } from "./routes/library.routes.js";
 import { readerRouter } from "./routes/reader.routes.js";
 import { userRouter } from "./routes/user.routes.js";
@@ -13,10 +12,20 @@ export function createApp(): Express {
   const app = express();
 
   app.use(corsMiddleware());
-  app.post("/reader/resources", express.json({ limit: "512kb" }));
+  app.post("/reader/resources", express.json({ limit: "10mb" }));
   app.use(express.json({ limit: "16kb" }));
+  app.use((req, res, next) => {
+    const origin = process.env["WEB_ORIGIN"] ?? "http://localhost:5173";
+    if (req.header("Origin") === origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    }
+    if (req.method === "OPTIONS") { res.status(204).end(); return; }
+    next();
+  });
   app.use("/auth", authRouter);
-  app.use("/articles", articleRouter);
   app.use("/library", libraryRouter);
   app.use("/reader", readerRouter);
   app.use("/users", userRouter);
