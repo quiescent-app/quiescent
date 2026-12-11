@@ -23,7 +23,7 @@ const saveLabels: Record<SaveState, string> = {
   error: "Add to Quiescent",
 };
 
-const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
+const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "https://quiescent.app/";
 
 async function getArticleContent(tabId: number): Promise<ArticleContentResponse | undefined> {
   try {
