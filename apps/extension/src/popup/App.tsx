@@ -18,7 +18,7 @@ type ArticleReply = { ok: boolean; result?: "saved" | "not-saved" | "already-sav
 
 const progressUnavailableMessage =
   "Reading progress isn't available on this page. Try a regular website instead.";
-const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
+const webOrigin = import.meta.env.VITE_WEB_BASE_URL || "https://quiescent-staging.netlify.app";
 async function getArticleContent(tabId: number): Promise<ArticleContentResponse | undefined> {
   try {
     return await chrome.tabs.sendMessage(tabId, { type: "GET_ARTICLE_CONTENT" }, { frameId: 0 });
