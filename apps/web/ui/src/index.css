@@ -716,6 +716,13 @@ body {
   font-weight: 600;
 }
 
+/* The consent sentence sits inside the form but reads as body text, not a field label */
+.signin-form .signin-agree label {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 /* "New to Quiescent? Create an account" reuses .auth-switch; give it this page's palette */
 .signin-card .auth-switch {
   color: var(--q-text);
@@ -729,7 +736,8 @@ body {
   color: var(--q-ink);
 }
 
-.signin-form input {
+/* Text fields only; the consent checkbox keeps its .signin-agree size */
+.signin-form input:not([type="checkbox"]) {
   height: 3rem;
   padding: 0.5rem 0.75rem;
   border-color: var(--q-field-rule);
@@ -739,11 +747,11 @@ body {
   font-size: 1rem;
 }
 
-.signin-form input::placeholder {
+.signin-form input:not([type="checkbox"])::placeholder {
   color: var(--q-muted);
 }
 
-.signin-form input:focus-visible {
+.signin-form input:not([type="checkbox"]):focus-visible {
   border-color: var(--q-ink);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--q-ink) 15%, transparent);
 }
@@ -783,18 +791,19 @@ body {
   margin: 0;
 }
 
+/* "How Quiescent uses your data" is kept 30% smaller than the form so it stays secondary */
 .signin-details {
   margin-bottom: 0.75rem;
-  border-radius: 10px;
+  border-radius: 7px;
   background: color-mix(in oklab, var(--q-celadon) 55%, var(--q-surface));
 }
 
 .signin-details > summary {
-  padding: 16px 18px;
-  border-radius: 10px;
+  padding: 11px 13px;
+  border-radius: 7px;
   color: var(--q-ink);
   cursor: pointer;
-  font-size: 17px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -804,18 +813,19 @@ body {
 }
 
 .signin-details .signin-collects {
-  padding-top: 0;
+  padding: 0 13px 11px;
   background: transparent;
+  font-size: 11px;
 }
 
 .signin-collects p:last-child {
-  margin-top: 10px;
+  margin-top: 7px;
   color: var(--q-text);
 }
 
 .signin-collects ul {
-  margin: 6px 0 0;
-  padding-left: 22px;
+  margin: 4px 0 0;
+  padding-left: 15px;
   color: var(--q-text);
   list-style: disc;
 }

@@ -44,20 +44,15 @@ afterEach(() => {
 });
 
 describe("LoginPage", () => {
-  it("keeps sign-in disabled until the Privacy Policy is accepted", () => {
+  it("lets the reader sign in without accepting the Privacy Policy again", () => {
     renderLogin();
-    expect(signInButton().disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Privacy Policy" })).toBeNull();
     expect(signInButton().disabled).toBe(false);
-
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(signInButton().disabled).toBe(true);
   });
 
   it("signs in with the email and password", async () => {
     const { login } = renderLogin();
-    fireEvent.click(screen.getByRole("checkbox"));
     fillCredentials();
     fireEvent.click(signInButton());
 
@@ -67,23 +62,11 @@ describe("LoginPage", () => {
   it("shows why sign-in failed and lets the reader try again", async () => {
     const { login } = renderLogin();
     login.mockRejectedValueOnce(new Error("Invalid email or password"));
-    fireEvent.click(screen.getByRole("checkbox"));
     fillCredentials();
     fireEvent.click(signInButton());
 
     expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password");
     expect(signInButton().disabled).toBe(false);
-  });
-
-  it("links to the Privacy Policy", () => {
-    renderLogin();
-    expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href")).toBe("/privacy");
-  });
-
-  it("keeps the extension ID on the Privacy Policy link", () => {
-    renderLogin(`/login?extensionId=${"a".repeat(32)}`);
-    expect(screen.getByRole("link", { name: "Privacy Policy" }).getAttribute("href"))
-      .toBe(`/privacy?extensionId=${"a".repeat(32)}`);
   });
 
   it("switches between light and dark mode and remembers the choice", () => {
