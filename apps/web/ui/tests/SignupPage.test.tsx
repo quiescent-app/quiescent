@@ -59,6 +59,14 @@ describe("SignupPage", () => {
     expect(await screen.findByText("Library")).toBeTruthy();
   });
 
+  it("opens the Privacy Policy in a new tab so the form is kept", () => {
+    renderSignup(`/signup?extensionId=${"a".repeat(32)}`);
+    const link = screen.getByRole("link", { name: "Privacy Policy" });
+    expect(link.getAttribute("href")).toBe("/privacy");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
   it("keeps the extension ID on the way back to sign in", () => {
     renderSignup(`/signup?extensionId=${"a".repeat(32)}`);
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href"))

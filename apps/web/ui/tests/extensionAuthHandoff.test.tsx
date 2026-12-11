@@ -54,8 +54,8 @@ describe("extension auth handoff", () => {
 
   it.each(["login", "signup"])("connects after %s", async (page) => {
     const auth = renderAuth(`/${page}?extensionId=${extensionId}`);
-    // Both pages keep their submit button disabled until the Privacy Policy is accepted
-    fireEvent.click(screen.getByRole("checkbox"));
+    // Only sign-up asks for Privacy Policy consent before submitting
+    if (page === "signup") fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "reader@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
     fireEvent.click(screen.getByRole("button", { name: page === "login" ? "Sign in" : "Create account" }));

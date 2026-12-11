@@ -16,9 +16,10 @@ export default function PrivacyPage() {
   const signedIn = status === "authenticated";
 
   function handleSignIn() {
+    if (window.history.length === 1) { window.close(); return; }
     if (signedIn) navigate("/library");
     // Hand back ?extensionId and the return-to state the login page passed in
-    else navigate({ pathname: "/login", search }, { state });
+    else navigate({ pathname: "/signup", search }, { state });
   }
 
   return (
@@ -121,7 +122,7 @@ export default function PrivacyPage() {
         <hr className="privacy-divider" />
 
         <button className="privacy-signin" onClick={handleSignIn} type="button">
-          {signedIn? "Back to library" : "Sign in"}
+          {signedIn? "Back to library" : "Sign up"}
         </button>
       </div>
     </main>

@@ -1,55 +1,11 @@
 import type { ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { cn } from "cn";
 
 import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
 import { ThemeToggle } from "@/components/custom/ThemeToggle";
 import { usePublicTheme } from "@/components/public/use-public-theme";
 import { Progress } from "@/components/ui/progress";
-
-interface AuthPrivacyConsentProps {
-  agreed: boolean;
-  onChange: (agreed: boolean) => void;
-}
-
-export function AuthPrivacyConsent({ agreed, onChange }: AuthPrivacyConsentProps) {
-  // Pass ?extensionId and the return-to state through the Privacy page and back
-  const { search, state } = useLocation();
-
-  return (
-    <>
-      <details className="signin-details">
-        <summary>How Quiescent uses your data</summary>
-        <div className="signin-collects">
-          <p>Quiescent collects:</p>
-          <ul>
-            <li>Your name, email and profile photo</li>
-            <li>The text, title and link of articles you save</li>
-            <li>Where you stopped reading</li>
-            <li>How you use Quiescent, to improve it</li>
-          </ul>
-          <p>The extension only reads a page when you click the Q. We never sell your data.</p>
-        </div>
-      </details>
-
-      <div className="signin-agree">
-        <input
-          aria-describedby="auth-consent-hint"
-          checked={agreed}
-          id="auth-consent"
-          onChange={(event) => onChange(event.target.checked)}
-          type="checkbox"
-        />
-        <span>
-          <label htmlFor="auth-consent">I've read and agree to the </label>
-          <Link to={{ pathname: "/privacy", search }} state={state}>Privacy Policy</Link>
-          <label htmlFor="auth-consent">.</label>
-        </span>
-      </div>
-      <p className="signin-hint" id="auth-consent-hint">Please open the Privacy Policy before accepting.</p>
-    </>
-  );
-}
 
 interface AuthPageLayoutProps {
   title: string;
