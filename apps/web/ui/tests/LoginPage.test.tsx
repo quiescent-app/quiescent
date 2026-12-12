@@ -5,8 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext, type AuthContextType } from "../src/auth/AuthContext";
 import LoginPage from "../src/pages/LoginPage";
 
-vi.mock("../src/auth/connectExtension", () => ({ connectExtension: vi.fn().mockResolvedValue(undefined) }));
-
 function renderLogin(path = "/login", status: AuthContextType["status"] = "unauthenticated") {
   const login = vi.fn().mockResolvedValue(undefined);
   const context: AuthContextType = {

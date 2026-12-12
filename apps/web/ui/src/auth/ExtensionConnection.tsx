@@ -1,45 +1,67 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Navigate, Outlet } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import type { AuthStatus } from "./AuthContext";
 import { connectExtension } from "./connectExtension";
+import SessionLoader, { SessionScreen } from "./SessionLoader";
 
-export default function ExtensionConnection({ extensionId }: { extensionId: string }) {
-  const [state, setState] = useState<"connecting" | "connected" | "error">("connecting");
-  const [error, setError] = useState<string | null>(null);
+interface ExtensionConnectionProps {
+  extensionId: string;
+  status: AuthStatus;
+}
 
-  async function connect() {
-    setState("connecting");
-    setError(null);
-    try {
-      await connectExtension(extensionId);
-      setState("connected");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not connect the extension.");
-      setState("error");
-    }
+export default function ExtensionConnection({ extensionId, status }: ExtensionConnectionProps) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<"connected" | "error" | null>(null);
+  const [previousStatus, setPreviousStatus] = useState(status);
+  const request = useRef<{ attempt: number; promise: Promise<void> } | null>(null);
+  const sessionReady = status === "authenticated";
+
+  if (previousStatus !== status) {
+    setPreviousStatus(status);
+    if (!sessionReady) setResult(null);
   }
 
   useEffect(() => {
+    if (!sessionReady) {
+      request.current = null;
+      return;
+    }
+
+    // Strict Mode can rerun this effect while the same attempt is still pending.
+    if (request.current?.attempt !== attempt) {
+      request.current = { attempt, promise: connectExtension(extensionId) };
+    }
+
     let active = true;
-    void connectExtension(extensionId).then(() => {
-      if (active) setState("connected");
-    }).catch((cause: unknown) => {
-      if (!active) return;
-      setError(cause instanceof Error ? cause.message : "Could not connect the extension.");
-      setState("error");
-    });
+    void request.current.promise.then(
+      () => { if (active) setResult("connected"); },
+      () => { if (active) setResult("error"); },
+    );
     return () => { active = false; };
-  }, [extensionId]);
+  }, [attempt, extensionId, sessionReady]);
+
+  if (result === "error") {
+    return (
+      <SessionScreen>
+        <div role="alert"><h1>Couldn’t connect the extension</h1></div>
+        <Button className="session-screen-retry" type="button" onClick={() => {
+          setResult(null);
+          setAttempt((previous) => previous + 1);
+        }}>
+          Try again
+        </Button>
+      </SessionScreen>
+    );
+  }
 
   return (
-    <main className="auth-shell">
-      <section className="auth-panel" aria-live="polite">
-        <h1>{state === "connected" ? "Extension connected" : "Connect your extension"}</h1>
-        <p>{state === "connected" ? "You can return to the extension and save this article." : state === "connecting" ? "Connecting your extension…" : error}</p>
-        {state === "error" && <Button onClick={() => void connect()} type="button">Try again</Button>}
-        <p><Link to="/library">Go to your library</Link></p>
-      </section>
-    </main>
+    <SessionLoader
+      loading={status === "loading" || (sessionReady && result !== "connected")}
+      connecting={sessionReady}
+    >
+      {sessionReady ? <Navigate to="/library" replace /> : <Outlet />}
+    </SessionLoader>
   );
 }

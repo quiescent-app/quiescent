@@ -1,16 +1,14 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 
-import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
 import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
-  const { login, status } = useAuth();
+  const { login } = useAuth();
   const location = useLocation();
-  const extensionId = new URLSearchParams(location.search).get("extensionId");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,11 +27,6 @@ export default function LoginPage() {
     } finally {
       setSubmitting(false);
     }
-  }
-
-
-  if (status === "authenticated" && extensionId) {
-    return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
   }
 
   return (

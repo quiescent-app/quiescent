@@ -32,4 +32,13 @@ describe("connectExtension", () => {
     expect(sendMessage).toHaveBeenCalledWith(extensionId, { type: "EXTENSION_SESSION", tokens }, expect.any(Function));
     expect(localStorage.getItem("quiescent.auth")).toBeNull();
   });
+
+  it("rejects when the extension declines the session", async () => {
+    setAccessToken("web-access");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => tokens }));
+    const sendMessage = vi.fn((_id, _message, callback: (reply: { ok: boolean }) => void) => callback({ ok: false }));
+    Object.assign(window, { chrome: { runtime: { sendMessage } } });
+
+    await expect(connectExtension(extensionId)).rejects.toThrow("Could not connect the extension.");
+  });
 });

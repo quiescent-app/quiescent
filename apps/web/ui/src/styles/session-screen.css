@@ -1,0 +1,130 @@
+.session-screen {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 1.5rem;
+  background: color-mix(in srgb, var(--q-ground) 72%, var(--q-surface));
+  color: var(--q-ink);
+  font-family: "Open Sans Variable", "Open Sans", sans-serif;
+  text-align: center;
+}
+
+.session-screen-content {
+  display: grid;
+  width: min(100%, 22rem);
+  justify-items: center;
+  gap: 1rem;
+}
+
+.session-screen-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-block-end: 0.375rem;
+  font: 700 1.5rem/1.1 "Cormorant Garamond", Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.session-screen-logo {
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.session-screen h1,
+.session-loader-status {
+  font-size: clamp(1.125rem, 1rem + 0.55vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.session-screen-retry {
+  min-height: 2.75rem;
+  padding-inline: 1.125rem;
+  background: var(--q-ink);
+  color: var(--q-on-ink);
+}
+
+.session-screen-retry:hover {
+  background: var(--q-ink-dark);
+}
+
+.session-screen-retry:focus-visible {
+  outline: 2px solid var(--q-harbor);
+  outline-offset: 3px;
+}
+
+.session-loader-track {
+  --turtle-size: 2.5rem;
+  --track-baseline: 0.25rem;
+  --track-thickness: 0.125rem;
+  --track-accent: color-mix(in srgb, var(--q-harbor) 65%, var(--q-ground));
+  position: relative;
+  width: min(100%, 15rem);
+  height: var(--turtle-size);
+  overflow: clip;
+}
+
+.session-loader-track::before {
+  position: absolute;
+  inset: auto 0 var(--track-baseline);
+  height: var(--track-thickness);
+  border-radius: 1rem;
+  background: var(--q-rule);
+  content: "";
+}
+
+.session-loader-track::after {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--track-baseline) - 0.125rem);
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--track-accent);
+  content: "";
+}
+
+.session-loader-walk {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  width: calc(100% - var(--turtle-size));
+  transform: translateX(50%);
+}
+
+.session-loader-walk::before {
+  position: absolute;
+  right: calc(100% - var(--turtle-size) / 2);
+  bottom: var(--track-baseline);
+  width: calc(100% + var(--turtle-size));
+  height: var(--track-thickness);
+  background: var(--track-accent);
+  content: "";
+}
+
+.session-loader-turtle {
+  --saved-turtle-shell: var(--q-celadon);
+  --saved-turtle-feet: var(--q-harbor);
+  display: block;
+  width: var(--turtle-size);
+  height: var(--turtle-size);
+  transform: scaleX(-1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-loader-walk {
+    animation: session-turtle-walk 4s ease-out both;
+  }
+}
+
+@keyframes session-turtle-walk {
+  0% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(75%);
+  }
+}
