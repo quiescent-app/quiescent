@@ -6,6 +6,7 @@ import { useAuth } from "@/auth/useAuth";
 import PublicLogo from "@/components/public/PublicLogo";
 import PublicThemeToggle from "@/components/public/PublicThemeToggle";
 import { usePublicTheme } from "@/components/public/use-public-theme";
+import { chromeStoreUrl } from "@/utils/chromeWebStore";
 
 const sections = [
   { id: "save", label: "Save" },
@@ -86,8 +87,6 @@ function LandingContent() {
   const startAction = (
     <Link className="landing-button" to="/login">Get started</Link>
   );
-  const chromeStoreUrl = import.meta.env.VITE_CHROME_WEB_STORE_URL?.trim()
-    || "https://chromewebstore.google.com/search/Quiescent";
   const installAction = (
     <a className="landing-button landing-button--secondary" href={chromeStoreUrl} target="_blank" rel="noopener noreferrer">
       <Puzzle size={17} aria-hidden="true" /> Add to Chrome
