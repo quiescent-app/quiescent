@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { BookOpen, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "cn";
+import { useMostRecentRead } from "@/hooks/useMostRecentRead";
 
 import {
   Sidebar,
@@ -20,6 +21,11 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
 
   const { pathname } = useLocation();
+  const mostRecentRead = useMostRecentRead();
+  const workspaceNavigation = mostRecentRead ? [
+    ...mainNavigation,
+    { label: "Most recent read", path: `/library/read/${encodeURIComponent(mostRecentRead)}`, icon: BookOpen },
+  ] : mainNavigation;
 
   const collapsed = state === "collapsed";
 
@@ -54,7 +60,7 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
       <SidebarContent>
         <SidebarGroup className="px-3 pt-5 group-data-[collapsible=icon]:px-2">
           <SidebarGroupLabel className="font-bold tracking-widest uppercase">Workspace</SidebarGroupLabel>
-          {renderNavigation(mainNavigation)}
+          {renderNavigation(workspaceNavigation)}
         </SidebarGroup>
       </SidebarContent>
 

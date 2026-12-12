@@ -1,14 +1,17 @@
 import { apiRequest } from "@/api/apiClient";
+import { notifyReadingHistoryChanged } from "@/utils/readingHistoryEvents";
 import type { ReaderAnnotation, ReaderAnnotationInput, ReadingCheckpoint, ReadingPosition, SavedResource } from "@/types/reader";
 
 export function getSavedResource(resourceId: string, signal: AbortSignal): Promise<SavedResource> {
   return apiRequest<SavedResource>(`reader/resources/${encodeURIComponent(resourceId)}`, { signal });
 }
 
-export function resumeReadingSession(resourceId: string): Promise<ReadingCheckpoint> {
-  return apiRequest<ReadingCheckpoint>(`reader/resources/${encodeURIComponent(resourceId)}/resume`, {
+export async function resumeReadingSession(resourceId: string): Promise<ReadingCheckpoint> {
+  const checkpoint = await apiRequest<ReadingCheckpoint>(`reader/resources/${encodeURIComponent(resourceId)}/resume`, {
     method: "POST",
   });
+  notifyReadingHistoryChanged();
+  return checkpoint;
 }
 
 export function endReadingSession(sessionId: string, signal: AbortSignal): Promise<ReadingCheckpoint> {
