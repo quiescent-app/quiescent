@@ -191,3 +191,110 @@
   stroke: var(--q-ink);
   stroke-width: 1.4;
 }
+
+/* Install prompt shown on the library until the extension is detected in this browser.
+   Fixed amber + navy in both themes: it must stand out and keep 4.5:1 contrast. */
+.extension-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem 1.75rem;
+  margin-top: 1.5rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 1rem;
+  background: #f5a623;
+  color: #1a2c4a;
+}
+
+.extension-banner__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 0.875rem;
+  background: #1a2c4a;
+  color: #f3d9a4;
+}
+
+.extension-banner__copy {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.extension-banner__eyebrow {
+  margin: 0 0 0.25rem;
+  color: #5a3300;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.extension-banner h2 {
+  margin: 0 0 0.375rem;
+  font: 600 1.875rem/1.1 var(--workspace-serif);
+}
+
+.extension-banner__copy > p:last-child {
+  margin: 0;
+  color: #3a2a10;
+  line-height: 1.5;
+}
+
+.extension-banner__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.extension-banner__actions p {
+  margin: 0;
+  color: #3a2a10;
+  font-size: 0.875rem;
+}
+
+.extension-banner__actions button {
+  color: #1a2c4a;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.extension-banner__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.25rem;
+  padding: 0.875rem 1.625rem;
+  border-radius: 0.75rem;
+  background: #1a2c4a;
+  box-shadow: 0 2px 0 #0e1c27;
+  color: #ffffff;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.extension-banner__button:hover {
+  background: #243a5e;
+}
+
+.extension-banner__button:focus-visible,
+.extension-banner__actions button:focus-visible {
+  outline: 3px solid #1a2c4a;
+  outline-offset: 3px;
+}
+
+@media (max-width: 40rem) {
+  .extension-banner__actions {
+    width: 100%;
+  }
+
+  .extension-banner__button {
+    justify-content: center;
+    width: 100%;
+  }
+}

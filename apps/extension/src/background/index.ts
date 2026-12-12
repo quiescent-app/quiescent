@@ -7,7 +7,14 @@ chrome.runtime.onInstalled.addListener(() => console.log("Quiescent installed"))
 
 chrome.runtime.onMessageExternal.addListener((message: { type?: string; tokens?: unknown }, sender, sendResponse) => {
   const allowed = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";
-  if (sender.url && new URL(sender.url).origin === new URL(allowed).origin && message?.type === "EXTENSION_SESSION") {
+  if (!sender.url || new URL(sender.url).origin !== new URL(allowed).origin) return;
+  // Lets the web app tell whether the extension is installed in this browser.
+  // Answers only the Quiescent web origin and reveals nothing beyond the version.
+  if (message?.type === "PING") {
+    sendResponse({ ok: true, version: chrome.runtime.getManifest().version });
+    return;
+  }
+  if (message?.type === "EXTENSION_SESSION") {
     void acceptSession(message.tokens).then(
       () => sendResponse({ ok: true }),
       () => sendResponse({ ok: false }),
