@@ -31,13 +31,6 @@ yarn-error.log*
 
 # Drizzle migrations
 drizzle/
-!apps/web/api/drizzle/
-apps/web/api/drizzle/*
-!apps/web/api/drizzle/*.sql
-!apps/web/api/drizzle/meta/
-apps/web/api/drizzle/meta/*
-!apps/web/api/drizzle/meta/_journal.json
-!apps/web/api/drizzle/meta/*_snapshot.json
 
 # Generated test database schema
 apps/web/api/test/database/schema.sql
