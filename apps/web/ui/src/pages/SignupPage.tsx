@@ -1,17 +1,16 @@
 ﻿import { useState, type SubmitEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
 import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function SignupPage() {
-  const { signUp, status } = useAuth();
+  const { signUp } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const extensionId = new URLSearchParams(location.search).get("extensionId");
+  const fromExtension = new URLSearchParams(location.search).has("extensionId");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -25,16 +24,12 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       await signUp({ email, password });
-      if (!extensionId) navigate("/library", { replace: true });
+      if (!fromExtension) navigate("/library", { replace: true });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Account creation failed. Try again.");
     } finally {
       setSubmitting(false);
     }
-  }
-
-  if (status === "authenticated" && extensionId) {
-    return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
   }
 
   return (

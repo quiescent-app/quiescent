@@ -7,6 +7,7 @@
 @import "@fontsource/cormorant-garamond/700.css";
 @import "../../../../shared/quiescent-palette.css";
 @import "./styles/workspace.css";
+@import "./styles/session-screen.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -152,14 +153,6 @@ body {
   }
 }
 
-.auth-shell {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
-  padding: 32px 20px;
-  background: var(--sidebar);
-}
-
 .auth-frame {
   width: min(100%, 420px);
 }
@@ -182,13 +175,6 @@ body {
   height: 34px;
   border-radius: 10px;
   object-fit: cover;
-}
-
-.auth-panel {
-  padding: 32px;
-  border: 1px solid var(--sidebar-border);
-  border-radius: 16px;
-  background: var(--card);
 }
 
 .auth-heading {
@@ -275,16 +261,6 @@ body {
 
 .auth-switch a:hover {
   color: var(--sidebar-accent-foreground);
-}
-
-@media (max-width: 480px) {
-  .auth-shell {
-    padding: 24px 16px;
-  }
-
-  .auth-panel {
-    padding: 26px 22px;
-  }
 }
 
 .q-theme-toggle {

@@ -64,7 +64,7 @@ afterEach(() => {
 describe("App routes", () => {
   it("shows the landing page to guests after restoring the session", async () => {
     renderApp("/");
-    expect(screen.getByRole("status")).toHaveTextContent("Restoring your session");
+    expect(screen.getByRole("status")).toHaveTextContent("A little walk while we get ready…");
     expect(await screen.findByRole("heading", { name: "Read deeply in a noisy world.", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     for (const link of screen.getAllByRole("link", { name: "Get started" })) {
