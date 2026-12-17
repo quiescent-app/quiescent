@@ -35,6 +35,13 @@ const { authControllerMock } = vi.hoisted(() => {
       login: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
       refresh: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
       logout: vi.fn<RequestHandler>((_req, res) => { res.status(204).end(); }),
+      requestPasswordReset: vi.fn<RequestHandler>((_req, res) => {
+        res.status(200).json({ message: "Check your email." });
+      }),
+      completePasswordReset: vi.fn<RequestHandler>((_req, res) => {
+        res.status(200).json({ email: "reader@example.com" });
+      }),
+      forgotPasswordClicked: vi.fn<RequestHandler>((_req, res) => { res.status(204).end(); }),
       extensionSession: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
       extensionRefresh: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
     },
@@ -153,6 +160,46 @@ describe("authentication routes", () => {
     expect(authControllerMock.logout).not.toHaveBeenCalled();
   });
 
+  it("validates and dispatches reset requests without exposing account existence", async () => {
+    const response = await send(
+      "/auth/password-reset/request",
+      JSON.stringify({ email: "reader@example.com" }),
+      { origin: webOrigin },
+    );
+    const invalid = await send(
+      "/auth/password-reset/request",
+      JSON.stringify({ email: "not-an-email" }),
+      { origin: webOrigin },
+    );
+
+    expect(response.status).toBe(HttpStatus.OK);
+    expect(response.body).toEqual({ message: "Check your email." });
+    expect(authControllerMock.requestPasswordReset.mock.calls[0]?.[0].body)
+      .toEqual({ email: "reader@example.com" });
+    expect(invalid.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(authControllerMock.requestPasswordReset).toHaveBeenCalledOnce();
+  });
+
+  it("validates and dispatches password reset completion", async () => {
+    const response = await send(
+      "/auth/password-reset/complete",
+      JSON.stringify({ token: "reset-token", password: "new-password" }),
+      { origin: webOrigin },
+    );
+    const invalid = await send(
+      "/auth/password-reset/complete",
+      JSON.stringify({ token: "", password: "new-password" }),
+      { origin: webOrigin },
+    );
+
+    expect(response.status).toBe(HttpStatus.OK);
+    expect(response.body).toEqual({ email: "reader@example.com" });
+    expect(authControllerMock.completePasswordReset.mock.calls[0]?.[0].body)
+      .toEqual({ token: "reset-token", password: "new-password" });
+    expect(invalid.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(authControllerMock.completePasswordReset).toHaveBeenCalledOnce();
+  });
+
   it("should reject refresh when the cookie is missing", async () => {
     const response = await send("/auth/refresh", "{}", { origin: webOrigin });
 
@@ -220,6 +267,7 @@ describe("authentication routes", () => {
       authorization: `Bearer ${accessToken}`,
       origin: webOrigin,
     });
+
     const invalid = await send("/auth/extension-session", JSON.stringify({ extensionId: "wrong" }), {
       authorization: `Bearer ${accessToken}`,
       origin: webOrigin,

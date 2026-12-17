@@ -4,10 +4,12 @@ import { NeonDbError } from "@neondatabase/serverless";
 import { welcomeGuide } from "../../content/welcome-guide.js";
 import { authService, type PasswordHasher } from "../../service/auth.service.js";
 import { refreshTokenModel } from "../../model/refreshToken.model.js";
+import { passwordResetModel } from "../../model/passwordReset.model.js";
 import { userModel } from "../../model/user.model.js";
 import type { User } from "../../schema/user.schema.js";
 import { AppError, HttpStatus } from "../../errors/appError.js";
-import { hashRefreshToken } from "../../utils/token.utils.js";
+import { hashPasswordResetToken, hashRefreshToken } from "../../utils/token.utils.js";
+import { passwordResetEmailSender } from "../../service/passwordResetEmail.service.js";
 
 const serviceWithHasher = authService as unknown as { passwordHasher: PasswordHasher };
 const originalPasswordHasher = serviceWithHasher.passwordHasher;
@@ -43,9 +45,17 @@ function makeAuthService(user = makeUser()) {
     }),
     revokeFamily: vi.spyOn(refreshTokenModel, "revokeFamily").mockResolvedValue(undefined),
   };
+  const passwordResets = {
+    recordRequest: vi.spyOn(passwordResetModel, "recordRequest").mockResolvedValue(true),
+    createOrReplace: vi.spyOn(passwordResetModel, "createOrReplace").mockResolvedValue(undefined),
+    findByHash: vi.spyOn(passwordResetModel, "findByHash").mockResolvedValue(null),
+    deleteByHash: vi.spyOn(passwordResetModel, "deleteByHash").mockResolvedValue(undefined),
+    consumeAndResetPassword: vi.spyOn(passwordResetModel, "consumeAndResetPassword").mockResolvedValue(null),
+  };
+  const sendPasswordResetEmail = vi.spyOn(passwordResetEmailSender, "send").mockResolvedValue(undefined);
   serviceWithHasher.passwordHasher = passwordHasher;
 
-  return { service: authService, user, passwordHasher, users, refreshTokens };
+  return { service: authService, user, passwordHasher, users, refreshTokens, passwordResets, sendPasswordResetEmail };
 }
 
 afterEach(() => {
@@ -341,5 +351,97 @@ describe("AuthService", () => {
     await service.logout("refresh-token");
 
     expect(refreshTokens.revokeFamily).toHaveBeenCalledWith("family-id");
+  });
+
+  it("requests a reset email without revealing whether the account exists", async () => {
+    const { service, users, passwordResets, sendPasswordResetEmail } = makeAuthService();
+    const logEvent = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    await expect(service.requestPasswordReset(" READER@example.com ")).resolves.toBeUndefined();
+
+    expect(passwordResets.recordRequest).toHaveBeenCalledWith(expect.any(String));
+    expect(users.findByEmail).toHaveBeenCalledWith("reader@example.com");
+    const [email, resetUrl] = sendPasswordResetEmail.mock.calls[0] ?? [];
+    expect(email).toBe("reader@example.com");
+    const token = new URL(resetUrl!).searchParams.get("token");
+    expect(token).toEqual(expect.any(String));
+    expect(passwordResets.createOrReplace).toHaveBeenCalledWith({
+      userId: "00000000-0000-4000-8000-000000000001",
+      tokenHash: hashPasswordResetToken(token!),
+      expiresAt: expect.any(Date),
+    });
+    expect(JSON.stringify(logEvent.mock.calls)).not.toContain(token);
+  });
+
+  it("returns the same successful reset request for an unknown account without sending email", async () => {
+    const { service, users, sendPasswordResetEmail } = makeAuthService();
+    users.findByEmail.mockResolvedValue(null);
+
+    await expect(service.requestPasswordReset("missing@example.com")).resolves.toBeUndefined();
+    expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
+  it("stops a sixth reset request before looking up the account", async () => {
+    const { service, users, passwordResets } = makeAuthService();
+    passwordResets.recordRequest.mockResolvedValue(false);
+
+    await expectAppError(
+      service.requestPasswordReset("reader@example.com"),
+      HttpStatus.TOO_MANY_REQUESTS,
+      "Try again later.",
+    );
+    expect(users.findByEmail).not.toHaveBeenCalled();
+  });
+
+  it("resets the password without creating a session and returns the email for sign-in", async () => {
+    const { service, passwordResets, passwordHasher, refreshTokens } = makeAuthService();
+    const token = "single-use-reset-token";
+    passwordResets.findByHash.mockResolvedValue({
+      userId: "00000000-0000-4000-8000-000000000001",
+      tokenHash: hashPasswordResetToken(token),
+      expiresAt: new Date(Date.now() + 60_000),
+      createdAt: new Date(),
+      consumedAt: null,
+    });
+    passwordResets.consumeAndResetPassword.mockResolvedValue("reader@example.com");
+
+    await expect(service.completePasswordReset(token, "new-password"))
+      .resolves.toEqual({ email: "reader@example.com" });
+
+    expect(passwordHasher.hash).toHaveBeenCalledWith("new-password");
+    expect(passwordResets.consumeAndResetPassword).toHaveBeenCalledWith(
+      hashPasswordResetToken(token),
+      "hashed:new-password",
+    );
+    expect(refreshTokens.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects expired, reused, and weak-password reset attempts", async () => {
+    const { service, passwordResets } = makeAuthService();
+    const token = "invalid-reset-token";
+    passwordResets.findByHash.mockResolvedValue({
+      userId: "00000000-0000-4000-8000-000000000001",
+      tokenHash: hashPasswordResetToken(token),
+      expiresAt: new Date(Date.now() - 1),
+      createdAt: new Date(),
+      consumedAt: null,
+    });
+
+    await expectAppError(
+      service.completePasswordReset(token, "new-password"),
+      HttpStatus.BAD_REQUEST,
+      "Reset link is invalid or expired",
+    );
+    await expectAppError(
+      service.completePasswordReset("unknown-token", "new-password"),
+      HttpStatus.BAD_REQUEST,
+      "Reset link is invalid or expired",
+    );
+    await expectAppError(
+      service.completePasswordReset(token, "short"),
+      HttpStatus.BAD_REQUEST,
+      "Password must be at least 8 characters long",
+    );
+    expect(passwordResets.consumeAndResetPassword).not.toHaveBeenCalled();
   });
 });

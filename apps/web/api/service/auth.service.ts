@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import * as argon2 from "argon2";
 
@@ -6,6 +6,7 @@ import { welcomeGuide } from "../content/welcome-guide.js";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { userModel } from "../model/user.model.js";
 import { refreshTokenModel } from "../model/refreshToken.model.js";
+import { passwordResetModel } from "../model/passwordReset.model.js";
 import type { User, AuthUser } from "../schema/user.schema.js";
 import {
   isEmailUniqueViolation,
@@ -17,8 +18,12 @@ import {
   createAccessToken,
   createRefreshToken,
   getJwtSecret,
+  hashPasswordResetToken,
   hashRefreshToken,
 } from "../utils/token.utils.js";
+import { getWebOrigin } from "../utils/web-origin.js";
+import { logAuthEvent } from "../utils/auth-event.utils.js";
+import { passwordResetEmailSender } from "./passwordResetEmail.service.js";
 
 import { REFRESH_COOKIE_MAX_AGE_MS } from "../utils/cookie.utils.js";
 
@@ -29,6 +34,7 @@ type AuthResult = {
 }
 
 const MIN_PASSWORD_LENGTH = 8;
+const PASSWORD_RESET_TOKEN_LIFETIME_MS = 30 * 60 * 1000;
 
 export interface PasswordHasher {
   hash(password: string): Promise<string>;
@@ -126,6 +132,76 @@ export class AuthService {
 
     const token = await refreshTokenModel.findByHash(hashRefreshToken(refreshToken));
     if (token) await refreshTokenModel.revokeFamily(token.familyId);
+  }
+
+  async requestPasswordReset(emailInput: string): Promise<void> {
+    const email = normalizeEmail(emailInput);
+    const emailHash = createHmac("sha256", this.jwtSecret).update(email).digest("hex");
+    const allowed = await passwordResetModel.recordRequest(emailHash);
+
+    if (!allowed) {
+      logAuthEvent({ event: "password_reset_failed", reason: "rate_limited" });
+      throw new AppError(HttpStatus.TOO_MANY_REQUESTS, "Try again later.");
+    }
+
+    logAuthEvent({ event: "password_reset_requested" });
+    const user = await userModel.findByEmail(email);
+    if (!user) return;
+
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = hashPasswordResetToken(token);
+    await passwordResetModel.createOrReplace({
+      userId: user.id,
+      tokenHash,
+      expiresAt: new Date(Date.now() + PASSWORD_RESET_TOKEN_LIFETIME_MS),
+    });
+
+    const resetUrl = new URL("/reset-password/confirm", getWebOrigin());
+    resetUrl.searchParams.set("token", token);
+    try {
+      await passwordResetEmailSender.send(email, resetUrl.toString());
+    } catch {
+      await passwordResetModel.deleteByHash(tokenHash);
+      logAuthEvent({ event: "password_reset_failed", reason: "email_delivery" });
+    }
+  }
+
+  async completePasswordReset(token: string, newPassword: string): Promise<{ email: string }> {
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      logAuthEvent({ event: "password_reset_failed", reason: "weak_password" });
+      throw new AppError(
+        HttpStatus.BAD_REQUEST,
+        `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`,
+      );
+    }
+
+    const tokenHash = hashPasswordResetToken(token);
+    const resetToken = await passwordResetModel.findByHash(tokenHash);
+    if (!resetToken) {
+      logAuthEvent({ event: "password_reset_failed", reason: "invalid_token" });
+      throw new AppError(HttpStatus.BAD_REQUEST, "Reset link is invalid or expired");
+    }
+    if (resetToken.consumedAt) {
+      logAuthEvent({ event: "password_reset_failed", reason: "already_used" });
+      throw new AppError(HttpStatus.BAD_REQUEST, "Reset link is invalid or expired");
+    }
+    if (resetToken.expiresAt.getTime() <= Date.now()) {
+      logAuthEvent({ event: "password_reset_failed", reason: "expired" });
+      throw new AppError(HttpStatus.BAD_REQUEST, "Reset link is invalid or expired");
+    }
+
+    const passwordHash = await this.passwordHasher.hash(newPassword);
+    const email = await passwordResetModel.consumeAndResetPassword(tokenHash, passwordHash);
+    if (!email) {
+      logAuthEvent({
+        event: "password_reset_failed",
+        reason: resetToken.expiresAt.getTime() <= Date.now() ? "expired" : "already_used",
+      });
+      throw new AppError(HttpStatus.BAD_REQUEST, "Reset link is invalid or expired");
+    }
+
+    logAuthEvent({ event: "password_reset_completed" });
+    return { email };
   }
 
   async createExtensionSession(userId: string): Promise<AuthResult> {

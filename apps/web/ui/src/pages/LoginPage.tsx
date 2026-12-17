@@ -1,14 +1,20 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
 import AuthPageLayout from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { recordForgotPasswordClicked } from "@/service/auth.service";
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  const routeState = location.state as { email?: unknown; passwordReset?: unknown } | null;
+  const initialEmail = typeof routeState?.email === "string" ? routeState.email : "";
+  const passwordReset = routeState?.passwordReset === true;
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +55,20 @@ export default function LoginPage() {
 
 
         <div className="auth-field">
-          <label htmlFor="login-password">Password</label>
+          <div className="signin-password-label">
+            <label htmlFor="login-password">Password</label>
+            <Link
+              onClick={() => {
+                void recordForgotPasswordClicked().catch(() => {
+                  console.warn("Could not record forgot-password event.");
+                });
+              }}
+              state={{ email }}
+              to="/reset-password"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative">
             <Input
               autoComplete="current-password"
@@ -73,6 +92,11 @@ export default function LoginPage() {
           </div>
         </div>
 
+        {passwordReset && (
+          <p className="signin-status-success" role="status">
+            Password updated. Sign in with your new password.
+          </p>
+        )}
         {error && <p className="auth-error" role="alert">{error}</p>}
 
         <Button className="signin-action signin-submit" disabled={submitting} type="submit">

@@ -40,6 +40,30 @@ const requireCredentials: RequestHandler = (req, _res, next) => {
   next();
 };
 
+const requirePasswordResetEmail: RequestHandler = (req, _res, next) => {
+  const values = requireObjectBody(req.body);
+  const email = values["email"];
+  if (typeof email !== "string" || email.length > 320 || !EMAIL_PATTERN.test(email.trim())) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "A valid email is required");
+  }
+  req.body = { email: email.trim() };
+  next();
+};
+
+const requirePasswordResetCredentials: RequestHandler = (req, _res, next) => {
+  const values = requireObjectBody(req.body);
+  const token = values["token"];
+  const password = values["password"];
+  if (typeof token !== "string" || token.length === 0 || token.length > 512) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "A valid reset link is required");
+  }
+  if (typeof password !== "string") {
+    throw new AppError(HttpStatus.BAD_REQUEST, "A new password is required");
+  }
+  req.body = { token, password };
+  next();
+};
+
 /** Requires a non-empty refresh token and passes a normalized body to the controller. */
 const requireRefreshToken: RequestHandler = (req, res, next) => {
   const refreshToken = readRefreshCookie(req.header("cookie"));
@@ -96,6 +120,9 @@ router.post("/sign-up", requireWebOrigin(), requireCredentials, authController.s
 router.post("/login", requireWebOrigin(), requireCredentials, authController.login);
 router.post("/refresh", requireWebOrigin(), requireRefreshToken, authController.refresh);
 router.post("/logout", requireWebOrigin(), requireLogoutRefreshToken, authController.logout);
+router.post("/password-reset/request", requireWebOrigin(), requirePasswordResetEmail, authController.requestPasswordReset);
+router.post("/password-reset/complete", requireWebOrigin(), requirePasswordResetCredentials, authController.completePasswordReset);
+router.post("/events/forgot-password-clicked", requireWebOrigin(), authController.forgotPasswordClicked);
 router.post("/extension-session", requireAuth(), requireExtensionId, authController.extensionSession);
 router.post("/extension-refresh", requireExtensionOrigin, requireExtensionRefreshToken, authController.extensionRefresh);
 

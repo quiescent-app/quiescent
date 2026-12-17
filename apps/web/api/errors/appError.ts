@@ -10,6 +10,7 @@ export enum HttpStatus {
   PAYLOAD_TOO_LARGE = 413,
   UNSUPPORTED_MEDIA_TYPE = 415,
   INTERNAL_SERVER_ERROR = 500,
+  TOO_MANY_REQUESTS = 429,
 }
 
 export class AppError extends Error {

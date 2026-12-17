@@ -159,6 +159,55 @@ describe("AuthController", () => {
     expect(response.end).toHaveBeenCalledOnce();
   });
 
+  it("requests password reset without identifying whether an account exists", async () => {
+    const requestPasswordReset = vi.spyOn(authService, "requestPasswordReset").mockResolvedValue(undefined);
+    const response = makeResponse();
+
+    await authController.requestPasswordReset(
+      makeRequest({ email: "reader@example.com" }),
+      response,
+      vi.fn(),
+    );
+
+    expect(requestPasswordReset).toHaveBeenCalledWith("reader@example.com");
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.OK);
+    expect(response.json).toHaveBeenCalledWith({ message: "Check your email." });
+  });
+
+  it("completes password reset without returning a session", async () => {
+    const completePasswordReset = vi.spyOn(authService, "completePasswordReset").mockResolvedValue({
+      email: "reader@example.com",
+    });
+    const response = makeResponse();
+
+    await authController.completePasswordReset(
+      makeRequest({ token: "reset-token", password: "new-password" }),
+      response,
+      vi.fn(),
+    );
+
+    expect(completePasswordReset).toHaveBeenCalledWith("reset-token", "new-password");
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.OK);
+    expect(response.json).toHaveBeenCalledWith({ email: "reader@example.com" });
+    expect(response.cookie).not.toHaveBeenCalled();
+    expect(response.clearCookie).toHaveBeenCalledWith("quiescent_refresh", {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      path: "/auth",
+    });
+  });
+
+  it("records the forgot-password click without request data", async () => {
+    const logEvent = vi.spyOn(console, "info").mockImplementation(() => {});
+    const response = makeResponse();
+
+    await authController.forgotPasswordClicked(makeRequest({}), response, vi.fn());
+
+    expect(logEvent).toHaveBeenCalledWith(JSON.stringify({ event: "forgot_password_clicked" }));
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.NO_CONTENT);
+  });
+
   it("should clear the refresh cookie even when logout revocation fails", async () => {
     vi.spyOn(authService, "logout").mockRejectedValue(new Error("database unavailable"));
     const response = makeResponse();

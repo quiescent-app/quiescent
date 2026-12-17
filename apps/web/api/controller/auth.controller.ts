@@ -10,6 +10,7 @@ import {
   getRefreshCookieOptions,
   REFRESH_COOKIE_NAME,
 } from "../utils/cookie.utils.js";
+import { logAuthEvent } from "../utils/auth-event.utils.js";
 
 type Credentials = { email: string; password: string };
 
@@ -46,6 +47,24 @@ export class AuthController {
     const { refreshToken } = req.body as { refreshToken?: string };
     res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
     await authService.logout(refreshToken);
+    res.status(HttpStatus.NO_CONTENT).end();
+  };
+
+  readonly requestPasswordReset: RequestHandler = async (req, res) => {
+    const { email } = req.body as { email: string };
+    await authService.requestPasswordReset(email);
+    res.status(HttpStatus.OK).json({ message: "Check your email." });
+  };
+
+  readonly completePasswordReset: RequestHandler = async (req, res) => {
+    const { token, password } = req.body as { token: string; password: string };
+    const result = await authService.completePasswordReset(token, password);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+    res.status(HttpStatus.OK).json(result);
+  };
+
+  readonly forgotPasswordClicked: RequestHandler = (_req, res) => {
+    logAuthEvent({ event: "forgot_password_clicked" });
     res.status(HttpStatus.NO_CONTENT).end();
   };
 

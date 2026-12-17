@@ -31,6 +31,31 @@ export function signUp(credentials: Credentials): Promise<AuthSession> {
   return requestSession("auth/sign-up", credentials);
 }
 
+async function requestPublic<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return parseResponse<T>(response);
+}
+
+export function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return requestPublic("auth/password-reset/request", { email });
+}
+
+export function completePasswordReset(
+  token: string,
+  password: string,
+): Promise<{ email: string }> {
+  return requestPublic("auth/password-reset/complete", { token, password });
+}
+
+export function recordForgotPasswordClicked(): Promise<void> {
+  return requestPublic("auth/events/forgot-password-clicked");
+}
+
 let refreshInFlight: Promise<AuthSession | null> | null = null;
 const REFRESH_LOCK_NAME = "quiescent-auth-refresh";
 

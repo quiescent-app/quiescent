@@ -7,6 +7,10 @@ import AppLayout from "@/layout";
 import PrivacyPage from "./pages/PrivacyPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
+import PasswordResetPage, {
+  ResetPasswordExpiredPage,
+  ResetPasswordRequestPage,
+} from "@/pages/PasswordResetPage";
 import LibraryPage from "@/pages/LibraryPage";
 import ReaderPage from "@/pages/ReaderPage";
 import AccountPage from "@/pages/account/AccountPage";
@@ -24,6 +28,9 @@ export default createRoutesFromElements(
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
     </Route>
+    <Route path="/reset-password" element={<ResetPasswordRequestPage />} />
+    <Route path="/reset-password/expired" element={<ResetPasswordExpiredPage />} />
+    <Route path="/reset-password/confirm" element={<PasswordResetPage />} />
 
     {/* Protected routes */}
     <Route element={<ProtectedRoute />}>
