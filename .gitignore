@@ -47,5 +47,3 @@ apps/web/api/test/database/schema.sql
 *.tfstate.backup
 *.tfstate.lock.info
 *.tfvars
-# Local Netlify folder
-.netlify

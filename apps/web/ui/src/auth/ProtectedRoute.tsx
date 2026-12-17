@@ -1,6 +1,5 @@
 import { Navigate, Outlet, useLocation, type Path } from "react-router-dom";
 
-import SessionLoader from "./SessionLoader";
 import { useAuth } from "./useAuth";
 
 export type LoginLocationState = { from?: Path };
@@ -9,9 +8,14 @@ export default function ProtectedRoute() {
   const { status } = useAuth();
   const location = useLocation();
 
-  return (
-    <SessionLoader loading={status === "loading"}>
-      {status === "unauthenticated" ? <Navigate to="/login" replace state={{ from: location }} /> : <Outlet />}
-    </SessionLoader>
-  );
+  if (status === "loading") {
+    return <main className="min-h-screen p-8 text-sm text-muted-foreground" role="status">Restoring your session…</main>;
+  }
+
+  if (status === "unauthenticated") {
+    const state = { from: location };
+    return <Navigate to="/login" replace state={state} />;
+  }
+
+  return <Outlet />;
 }

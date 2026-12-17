@@ -5,7 +5,8 @@ import { readerResourceController } from "../controller/readerResource.controlle
 import { readerAnnotationController } from "../controller/readerAnnotation.controller.js";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
-import { isUuid } from "../utils/uuid.js";
+
+const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 export const readerRouter = Router();
 
@@ -15,13 +16,13 @@ readerRouter.use(["/resources", "/sessions"], (_req, res, next) => {
 });
 readerRouter.use(requireAuth());
 readerRouter.param("id", (_req, _res, next, id: unknown) => {
-  if (!isUuid(id)) {
+  if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
     throw new AppError(HttpStatus.BAD_REQUEST, "Reader ID must be a valid UUID");
   }
   next();
 });
 readerRouter.param("annotationId", (_req, _res, next, id: unknown) => {
-  if (!isUuid(id)) {
+  if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
     throw new AppError(HttpStatus.BAD_REQUEST, "Reader annotation ID must be a valid UUID");
   }
   next();

@@ -1,5 +1,5 @@
 {
-  "id": "d6a21c0b-9f42-4c1f-9c42-67a50573be49",
+  "id": "3442b45b-4aa3-479f-ab8d-bcc0f0df15d4",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -165,6 +165,149 @@
       },
       "isRLSEnabled": false
     },
+    "public.reader_annotations": {
+      "name": "reader_annotations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quote": {
+          "name": "quote",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_offset": {
+          "name": "start_offset",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_offset": {
+          "name": "end_offset",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "reader_annotation_resource_idx": {
+          "name": "reader_annotation_resource_idx",
+          "columns": [
+            {
+              "expression": "resource_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start_offset",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "reader_annotations_user_id_users_id_fk": {
+          "name": "reader_annotations_user_id_users_id_fk",
+          "tableFrom": "reader_annotations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "reader_annotation_owner_fk": {
+          "name": "reader_annotation_owner_fk",
+          "tableFrom": "reader_annotations",
+          "tableTo": "reader_resources",
+          "columnsFrom": [
+            "resource_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "id",
+            "user_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reader_annotation_kind_check": {
+          "name": "reader_annotation_kind_check",
+          "value": "\"reader_annotations\".\"kind\" IN ('highlight','note')"
+        },
+        "reader_annotation_quote_check": {
+          "name": "reader_annotation_quote_check",
+          "value": "length(trim(\"reader_annotations\".\"quote\")) > 0"
+        },
+        "reader_annotation_note_check": {
+          "name": "reader_annotation_note_check",
+          "value": "(\n    (\"reader_annotations\".\"kind\" = 'highlight' AND \"reader_annotations\".\"note\" IS NULL)\n    OR (\"reader_annotations\".\"kind\" = 'note' AND \"reader_annotations\".\"note\" IS NOT NULL AND length(trim(\"reader_annotations\".\"note\")) > 0)\n  )"
+        },
+        "reader_annotation_position_check": {
+          "name": "reader_annotation_position_check",
+          "value": "\"reader_annotations\".\"start_offset\" >= 0 AND \"reader_annotations\".\"end_offset\" > \"reader_annotations\".\"start_offset\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.reader_resources": {
       "name": "reader_resources",
       "schema": "",
@@ -205,6 +348,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "source_domain": {
           "name": "source_domain",
@@ -362,13 +511,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "navigation_state": {
-          "name": "navigation_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'resource'"
-        },
         "scroll_offset": {
           "name": "scroll_offset",
           "type": "integer",
@@ -390,6 +532,13 @@
         },
         "progress": {
           "name": "progress",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "progress_revision": {
+          "name": "progress_revision",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -549,15 +698,11 @@
         },
         "reader_session_position_check": {
           "name": "reader_session_position_check",
-          "value": "(\"reader_sessions\".\"scroll_offset\" IS NULL OR \"reader_sessions\".\"scroll_offset\" >= 0) AND (\"reader_sessions\".\"page_number\" IS NULL OR \"reader_sessions\".\"page_number\" >= 1) AND NOT (\"reader_sessions\".\"scroll_offset\" IS NOT NULL AND \"reader_sessions\".\"page_number\" IS NOT NULL)"
-        },
-        "reader_session_navigation_check": {
-          "name": "reader_session_navigation_check",
-          "value": "\"reader_sessions\".\"navigation_state\" IN ('resource','history')"
+          "value": "(\"reader_sessions\".\"scroll_offset\" IS NULL OR \"reader_sessions\".\"scroll_offset\" >= 0) AND (\"reader_sessions\".\"page_number\" IS NULL OR \"reader_sessions\".\"page_number\" >= 1)"
         },
         "reader_session_status_check": {
           "name": "reader_session_status_check",
-          "value": "\"reader_sessions\".\"status\" IN ('active','paused','completed','failed')"
+          "value": "\"reader_sessions\".\"status\" IN ('active','completed','failed')"
         },
         "reader_session_failure_check": {
           "name": "reader_session_failure_check",

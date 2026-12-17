@@ -7,11 +7,12 @@ import { users } from "../schema/user.schema.js";
 import { readerResources } from "../schema/readerResource.schema.js";
 import { readerSessions } from "../schema/readerSession.schema.js";
 import { readerAnnotations } from "../schema/readerAnnotation.schema.js";
-import { folders, folderReadings } from "../schema/folder.schema.js";
 
 export function createDatabase(databaseUrl = getDatabaseUrl()) {
   const client = neon(databaseUrl);
-  return drizzle({ client, schema: { users, refreshTokens, readerResources, readerSessions, readerAnnotations, folders, folderReadings } });
+  return drizzle({ client, schema: { users, refreshTokens, readerResources, readerSessions, readerAnnotations } });
 }
+
+export type Database = ReturnType<typeof createDatabase>;
 
 export const database = createDatabase();

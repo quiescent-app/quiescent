@@ -1,6 +1,5 @@
 import { ApiError, apiRequest } from "@/api/apiClient";
 import type { LibraryItem } from "@/types/library";
-import { notifyReadingHistoryChanged } from "@/utils/readingHistoryEvents";
 
 export function listLibraryItems(signal: AbortSignal): Promise<LibraryItem[]> {
   return apiRequest<LibraryItem[]>("library", { signal });
@@ -21,5 +20,4 @@ export async function deleteLibraryItem(id: string) {
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 404) throw error;
   }
-  notifyReadingHistoryChanged();
 }

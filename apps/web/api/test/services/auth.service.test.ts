@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NeonDbError } from "@neondatabase/serverless";
 
-import { welcomeGuide } from "../../content/welcome-guide.js";
 import { authService, type PasswordHasher } from "../../service/auth.service.js";
 import { refreshTokenModel } from "../../model/refreshToken.model.js";
 import { userModel } from "../../model/user.model.js";
@@ -30,7 +29,7 @@ function makeAuthService(user = makeUser()) {
     verify: vi.fn(async (hash, password) => hash === `hashed:${password}`),
   };
   const users = {
-    createWithArticle: vi.spyOn(userModel, "createWithArticle").mockResolvedValue(user),
+    create: vi.spyOn(userModel, "create").mockResolvedValue(user),
     findByEmail: vi.spyOn(userModel, "findByEmail").mockResolvedValue(user),
     findById: vi.spyOn(userModel, "findById").mockResolvedValue(user),
   };
@@ -71,10 +70,10 @@ describe("AuthService", () => {
       password: "correct-password",
     });
 
-    expect(users.createWithArticle).toHaveBeenCalledWith({
+    expect(users.create).toHaveBeenCalledWith({
       email: "reader@example.com",
       password: "hashed:correct-password",
-    }, welcomeGuide);
+    });
     expect(result.user).toEqual({
       id: user.id,
       email: user.email,
@@ -102,7 +101,7 @@ describe("AuthService", () => {
       HttpStatus.BAD_REQUEST,
       "Password must be at least 8 characters long",
     );
-    expect(users.createWithArticle).not.toHaveBeenCalled();
+    expect(users.create).not.toHaveBeenCalled();
   });
 
   it("should reject a duplicate email with status code 409 without creating tokens", async () => {
@@ -111,7 +110,7 @@ describe("AuthService", () => {
       Object.create(NeonDbError.prototype) as NeonDbError,
       { code: "23505", constraint: "users_email_unique" },
     );
-    users.createWithArticle.mockRejectedValue(duplicateEmailError);
+    users.create.mockRejectedValue(duplicateEmailError);
 
     const registration = service.register({
       email: " READER@example.com ",
@@ -122,17 +121,17 @@ describe("AuthService", () => {
       HttpStatus.CONFLICT,
       "An account with this email already exists",
     );
-    expect(users.createWithArticle).toHaveBeenCalledWith({
+    expect(users.create).toHaveBeenCalledWith({
       email: "reader@example.com",
       password: "hashed:correct-password",
-    }, welcomeGuide);
+    });
     expect(refreshTokens.create).not.toHaveBeenCalled();
   });
 
   it("should propagate user creation failures without creating tokens", async () => {
     const { service, users, refreshTokens } = makeAuthService();
     const databaseError = new Error("database unavailable");
-    users.createWithArticle.mockRejectedValue(databaseError);
+    users.create.mockRejectedValue(databaseError);
 
     await expect(
       service.register({ email: "reader@example.com", password: "correct-password" }),

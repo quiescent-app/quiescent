@@ -1,6 +1,6 @@
 {
-  "id": "f14691ae-62eb-4e6b-9305-c4022373d6c3",
-  "prevId": "d6a21c0b-9f42-4c1f-9c42-67a50573be49",
+  "id": "8f12aa7d-7f82-4dde-a89e-876b09b1c769",
+  "prevId": "3442b45b-4aa3-479f-ab8d-bcc0f0df15d4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -523,13 +523,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "navigation_state": {
-          "name": "navigation_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'resource'"
-        },
         "initial_progress": {
           "name": "initial_progress",
           "type": "integer",
@@ -705,15 +698,11 @@
         },
         "reader_session_position_check": {
           "name": "reader_session_position_check",
-          "value": "(\"reader_sessions\".\"scroll_offset\" IS NULL OR \"reader_sessions\".\"scroll_offset\" >= 0) AND (\"reader_sessions\".\"page_number\" IS NULL OR \"reader_sessions\".\"page_number\" >= 1) AND NOT (\"reader_sessions\".\"scroll_offset\" IS NOT NULL AND \"reader_sessions\".\"page_number\" IS NOT NULL)"
-        },
-        "reader_session_navigation_check": {
-          "name": "reader_session_navigation_check",
-          "value": "\"reader_sessions\".\"navigation_state\" IN ('resource','history')"
+          "value": "(\"reader_sessions\".\"scroll_offset\" IS NULL OR \"reader_sessions\".\"scroll_offset\" >= 0) AND (\"reader_sessions\".\"page_number\" IS NULL OR \"reader_sessions\".\"page_number\" >= 1)"
         },
         "reader_session_status_check": {
           "name": "reader_session_status_check",
-          "value": "\"reader_sessions\".\"status\" IN ('active','paused','completed','failed')"
+          "value": "\"reader_sessions\".\"status\" IN ('active','completed','failed')"
         },
         "reader_session_failure_check": {
           "name": "reader_session_failure_check",

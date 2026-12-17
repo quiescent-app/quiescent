@@ -34,15 +34,11 @@ export function getExtensionRefreshCookieName(extensionId: string): string {
 }
 
 export function getRefreshCookieOptions(environment: NodeJS.ProcessEnv = process.env) {
-  const apiBasePath = environment["API_BASE_PATH"] ?? "";
-  if (apiBasePath !== "" && apiBasePath !== "/api") {
-    throw new Error("API_BASE_PATH must be empty or /api");
-  }
   return {
     httpOnly: true,
     secure: environment["NODE_ENV"] === "production",
     sameSite: "lax" as const,
-    path: `${apiBasePath}/auth`,
+    path: "/auth",
     maxAge: REFRESH_COOKIE_MAX_AGE_MS,
   };
 }
@@ -54,7 +50,7 @@ export function getClearRefreshCookieOptions(environment: NodeJS.ProcessEnv = pr
 }
 
 export function getExtensionRefreshCookieOptions(environment: NodeJS.ProcessEnv = process.env) {
-  return { ...getRefreshCookieOptions(environment), path: `${environment["API_BASE_PATH"] ?? ""}/auth/extension-refresh` };
+  return { ...getRefreshCookieOptions(environment), path: "/auth/extension-refresh" };
 }
 
 export function getClearExtensionRefreshCookieOptions(environment: NodeJS.ProcessEnv = process.env) {

@@ -14,7 +14,7 @@ provider "aws" {
 variable "staging_web_origins" {
   description = "Exact HTTPS origins allowed for staging browser access once its frontend exists."
   type        = list(string)
-  default     = ["https://quiescent-staging.netlify.app"]
+  default     = []
 
   validation {
     condition = alltrue([
@@ -25,9 +25,9 @@ variable "staging_web_origins" {
 }
 
 variable "production_web_origins" {
-  description = "Exact HTTPS origins allowed for production browser access."
+  description = "Exact HTTPS origins allowed for production browser access once its frontend exists."
   type        = list(string)
-  default     = ["https://quiescent.app"]
+  default     = []
 
   validation {
     condition = alltrue([
@@ -66,9 +66,9 @@ resource "aws_s3_bucket" "photos" {
 }
 
 resource "aws_s3_bucket_public_access_block" "photos" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
-  bucket                  = aws_s3_bucket.photos[each.key].id
+  bucket                  = each.value.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -76,9 +76,9 @@ resource "aws_s3_bucket_public_access_block" "photos" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "photos" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
-  bucket = aws_s3_bucket.photos[each.key].id
+  bucket = each.value.id
 
   rule {
     object_ownership = "BucketOwnerEnforced"
@@ -86,9 +86,9 @@ resource "aws_s3_bucket_ownership_controls" "photos" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
-  bucket = aws_s3_bucket.photos[each.key].id
+  bucket = each.value.id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -99,11 +99,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
 
 resource "aws_s3_bucket_cors_configuration" "photos" {
   for_each = {
-    for environment, origins in local.web_origins : environment => origins
-    if length(origins) > 0
+    for environment, bucket in aws_s3_bucket.photos : environment => bucket
+    if length(local.web_origins[environment]) > 0
   }
 
-  bucket = aws_s3_bucket.photos[each.key].id
+  bucket = each.value.id
 
   cors_rule {
     allowed_headers = ["*"]
@@ -114,15 +114,15 @@ resource "aws_s3_bucket_cors_configuration" "photos" {
 }
 
 data "aws_iam_policy_document" "require_tls" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
   statement {
     sid     = "DenyInsecureTransport"
     effect  = "Deny"
     actions = ["s3:*"]
     resources = [
-      aws_s3_bucket.photos[each.key].arn,
-      "${aws_s3_bucket.photos[each.key].arn}/*",
+      each.value.arn,
+      "${each.value.arn}/*",
     ]
 
     principals {
@@ -139,35 +139,35 @@ data "aws_iam_policy_document" "require_tls" {
 }
 
 resource "aws_s3_bucket_policy" "require_tls" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
-  bucket = aws_s3_bucket.photos[each.key].id
+  bucket = each.value.id
   policy = data.aws_iam_policy_document.require_tls[each.key].json
 
   depends_on = [aws_s3_bucket_public_access_block.photos]
 }
 
 data "aws_iam_policy_document" "photo_service" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
   statement {
     sid       = "InspectBucket"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.photos[each.key].arn]
+    resources = [each.value.arn]
   }
 
   statement {
     sid     = "ManagePhotoObjects"
     actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [
-      "${aws_s3_bucket.photos[each.key].arn}/pending/*",
-      "${aws_s3_bucket.photos[each.key].arn}/photos/*",
+      "${each.value.arn}/pending/*",
+      "${each.value.arn}/photos/*",
     ]
   }
 }
 
 resource "aws_iam_policy" "photo_service" {
-  for_each = local.web_origins
+  for_each = aws_s3_bucket.photos
 
   name        = "quiescent-photo-service-${each.key}"
   description = "Photo service access to the ${each.key} bucket only"

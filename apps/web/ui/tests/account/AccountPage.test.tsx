@@ -273,6 +273,8 @@ describe("Account profile saving", () => {
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo-preview");
 
     rejectSession = false;
+    // The login page keeps "Sign in" disabled until the Privacy Policy is accepted
+    fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: originalUser.email } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));

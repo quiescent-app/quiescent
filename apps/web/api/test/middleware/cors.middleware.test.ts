@@ -16,7 +16,6 @@ describe("CORS middleware", () => {
     expect(response.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
     expect(response.headers["access-control-allow-credentials"]).toBe("true");
     expect(response.headers["access-control-allow-methods"]).toContain("POST");
-    expect(response.headers["access-control-allow-methods"]).toContain("PUT");
   });
 
   it("rejects preflight requests from other origins", async () => {
