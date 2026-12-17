@@ -7,58 +7,16 @@ import { ThemeToggle } from "@/components/custom/ThemeToggle";
 import { usePublicTheme } from "@/components/public/use-public-theme";
 import { Progress } from "@/components/ui/progress";
 
-interface AuthPrivacyConsentProps {
-  agreed: boolean;
-  onChange: (agreed: boolean) => void;
-}
-
-export function AuthPrivacyConsent({ agreed, onChange }: AuthPrivacyConsentProps) {
-  // Pass ?extensionId and the return-to state through the Privacy page and back
-  const { search, state } = useLocation();
-
-  return (
-    <>
-      <details className="signin-details">
-        <summary>How Quiescent uses your data</summary>
-        <div className="signin-collects">
-          <p>Quiescent collects:</p>
-          <ul>
-            <li>Your name, email and profile photo</li>
-            <li>The text, title and link of articles you save</li>
-            <li>Where you stopped reading</li>
-            <li>How you use Quiescent, to improve it</li>
-          </ul>
-          <p>The extension only reads a page when you click the Q. We never sell your data.</p>
-        </div>
-      </details>
-
-      <div className="signin-agree">
-        <input
-          aria-describedby="auth-consent-hint"
-          checked={agreed}
-          id="auth-consent"
-          onChange={(event) => onChange(event.target.checked)}
-          type="checkbox"
-        />
-        <span>
-          <label htmlFor="auth-consent">I've read and agree to the </label>
-          <Link to={{ pathname: "/privacy", search }} state={state}>Privacy Policy</Link>
-          <label htmlFor="auth-consent">.</label>
-        </span>
-      </div>
-      <p className="signin-hint" id="auth-consent-hint">Please open the Privacy Policy before accepting.</p>
-    </>
-  );
-}
-
 interface AuthPageLayoutProps {
+  mode: "login" | "signup";
   title: string;
   description: string;
   children: ReactNode;
 }
 
-export default function AuthPageLayout({ title, description, children }: AuthPageLayoutProps) {
+export default function AuthPageLayout({ mode, title, description, children }: AuthPageLayoutProps) {
   const { theme, toggleTheme } = usePublicTheme();
+  const location = useLocation();
   const dark = theme === "dark";
 
   return (
@@ -106,6 +64,25 @@ export default function AuthPageLayout({ title, description, children }: AuthPag
 
         <section className="signin-panel" aria-labelledby="auth-title">
           <div className="signin-card">
+            {/* Search and state carry the extension ID and post-login redirect across the switch */}
+            <nav className="signin-tabs" aria-label="Account">
+              <Link
+                aria-current={mode === "login" ? "page" : undefined}
+                className="signin-tab"
+                state={location.state}
+                to={{ pathname: "/login", search: location.search }}
+              >
+                Sign in
+              </Link>
+              <Link
+                aria-current={mode === "signup" ? "page" : undefined}
+                className="signin-tab"
+                state={location.state}
+                to={{ pathname: "/signup", search: location.search }}
+              >
+                Create account
+              </Link>
+            </nav>
             <h1 id="auth-title">{title}</h1>
             <p className="signin-lead">{description}</p>
             {children}

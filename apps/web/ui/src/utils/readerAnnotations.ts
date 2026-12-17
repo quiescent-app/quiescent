@@ -33,13 +33,8 @@ export function getSelectedText(root: HTMLElement, selection: Selection | null):
   for (const mark of root.querySelectorAll("mark[data-annotation-id]")) {
     if (range.intersectsNode(mark)) return null;
   }
-  const blockFor = (node: Node) => {
-    const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
-    return element?.closest("p, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, dt, dd");
-  };
-  const startBlock = blockFor(range.startContainer);
-  if (!startBlock || startBlock !== blockFor(range.endContainer)) return null;
-  const quote = selection.toString();
+  // Range text matches the offsets below; Selection.toString() collapses whitespace and adds line breaks.
+  const quote = range.toString();
   if (!quote.trim()) return null;
 
   const start = document.createRange();
@@ -94,20 +89,42 @@ function rangeForOffsets(root: HTMLElement, startOffset: number, endOffset: numb
   return range;
 }
 
-export function applyReaderHighlights(root: HTMLElement, annotations: ReaderAnnotation[]) {
-  const highlights = [...annotations]
-    .sort((a, b) => b.startOffset - a.startOffset);
+/** Text nodes inside a range, trimmed to the selected part so each can be wrapped without crossing blocks. */
+function textSegments(range: Range): Text[] {
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  let node: Node | null = walker.currentNode.nodeType === Node.TEXT_NODE ? walker.currentNode : walker.nextNode();
+  for (; node; node = walker.nextNode()) {
+    if (range.intersectsNode(node)) nodes.push(node as Text);
+  }
+  const segments: Text[] = [];
+  for (const text of nodes) {
+    const start = text === range.startContainer ? range.startOffset : 0;
+    const end = text === range.endContainer ? range.endOffset : text.length;
+    if (end <= start || !text.data.slice(start, end).trim()) continue;
+    const segment = start > 0 ? text.splitText(start) : text;
+    if (end - start < segment.length) segment.splitText(end - start);
+    segments.push(segment);
+  }
+  return segments;
+}
 
-  for (const highlight of highlights) {
+export function applyReaderHighlights(root: HTMLElement, annotations: ReaderAnnotation[]) {
+  for (const highlight of annotations) {
     const range = rangeForOffsets(root, highlight.startOffset, highlight.endOffset);
     if (!range || range.toString() !== highlight.quote) continue;
-    const mark = document.createElement("mark");
-    mark.dataset.annotationId = highlight.id;
-    mark.dataset.annotationKind = highlight.kind;
-    mark.tabIndex = 0;
-    mark.setAttribute("role", "button");
-    mark.setAttribute("aria-label", `Annotation actions: ${highlight.quote}`);
-    mark.append(range.extractContents());
-    range.insertNode(mark);
+    textSegments(range).forEach((segment, index) => {
+      const mark = document.createElement("mark");
+      mark.dataset.annotationId = highlight.id;
+      mark.dataset.annotationKind = highlight.kind;
+      mark.dataset.annotationNote = highlight.note ? "true" : "false";
+      if (index === 0) {
+        mark.tabIndex = 0;
+        mark.setAttribute("role", "button");
+        mark.setAttribute("aria-label", `Annotation actions: ${highlight.quote}`);
+      }
+      segment.replaceWith(mark);
+      mark.append(segment);
+    });
   }
 }

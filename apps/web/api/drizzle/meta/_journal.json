@@ -5,8 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1796525724196,
-      "tag": "0000_reader-annotations",
+      "when": 1795842840876,
+      "tag": "0000_initial-schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796599756194,
+      "tag": "0001_reader-annotations-and-progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797385144439,
+      "tag": "0002_staging-reading-folders",
       "breakpoints": true
     }
   ]

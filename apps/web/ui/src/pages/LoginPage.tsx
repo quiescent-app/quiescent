@@ -1,25 +1,22 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
-import { Link, useLocation } from "react-router-dom";
 
-import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
-import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPageLayout";
+import AuthPageLayout from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
-  const { login, status } = useAuth();
-  const location = useLocation();
-  const extensionId = new URLSearchParams(location.search).get("extensionId");
+  const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!agreed || submitting) return;
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -31,17 +28,12 @@ export default function LoginPage() {
     }
   }
 
-
-  if (status === "authenticated" && extensionId) {
-    return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
-  }
-
   return (
     <AuthPageLayout
+      mode="login"
       title="Welcome to Quiescent."
       description="Sign in or create an account to save articles and continue reading."
     >
-      <AuthPrivacyConsent agreed={agreed} onChange={setAgreed} />
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="login-email">Email address</label>
         <Input
@@ -58,27 +50,38 @@ export default function LoginPage() {
 
         <div className="auth-field">
           <label htmlFor="login-password">Password</label>
-          <Input
-            autoComplete="current-password"
-            id="login-password"
-            name="password"
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            type="password"
-            value={password}
-          />
+          <div className="relative">
+            <Input
+              autoComplete="current-password"
+              className="pr-11!"
+              id="login-password"
+              name="password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type={showPassword ? "text" : "password"}
+              value={password}
+            />
+            <button
+              aria-controls="login-password"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-r-lg text-(--q-text) hover:text-(--q-ink)"
+              onClick={() => setShowPassword((shown) => !shown)}
+              type="button"
+            >
+              {showPassword ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+            </button>
+          </div>
         </div>
 
         {error && <p className="auth-error" role="alert">{error}</p>}
 
-        <Button className="signin-action signin-submit" disabled={!agreed || submitting} type="submit">
+        <Button className="signin-action signin-submit" disabled={submitting} type="submit">
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-
-      <p className="auth-switch">
-        New to Quiescent?{" "}
-        <Link to={{ pathname: "/signup", search: location.search }} state={location.state}>Create an account</Link>
+      <p className="signin-hint">
+        Quiescent keeps your email, the articles you save and where you stopped reading, plus how you use the app
+        so we can improve it.
       </p>
     </AuthPageLayout>
   );

@@ -56,6 +56,22 @@ describe("article HTML capture", () => {
     expect(document.documentElement.outerHTML).toBe(html);
   });
 
+  it("reports whether the page looks like an article", async () => {
+    vi.resetModules();
+    const addListener = vi.fn();
+    vi.stubGlobal("chrome", { runtime: { onMessage: { addListener } } });
+    await import("../../src/content/index");
+    const listener = addListener.mock.calls[0][0];
+    const respond = vi.fn();
+
+    document.body.innerHTML = `<article><h1>Story</h1><p>${paragraph}</p><p>${paragraph}</p></article>`;
+    listener({ type: "CHECK_READERABLE" }, {}, respond);
+    document.body.innerHTML = '<main><a href="/one">Markets steady</a><a href="/two">Council approves bike lanes</a></main>';
+    listener({ type: "CHECK_READERABLE" }, {}, respond);
+
+    expect(respond.mock.calls).toEqual([[{ ok: true, readerable: true }], [{ ok: true, readerable: false }]]);
+  });
+
   it("returns no snapshot for a page without readable content", () => {
     document.body.innerHTML = '<form><input type="search"></form><div aria-hidden="true"></div>';
     expect(captureArticle(document)).toBeNull();
