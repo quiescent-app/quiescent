@@ -26,7 +26,7 @@ export function ReaderHtml({ sanitizedHtml, annotations, onSelectText, onSection
     const fragment = template.content;
 
     for (const link of fragment.querySelectorAll("a[href]")) {
-      link.rel = "noreferrer";
+      link.setAttribute("rel", "noreferrer");
     }
 
     for (const image of fragment.querySelectorAll("img")) {

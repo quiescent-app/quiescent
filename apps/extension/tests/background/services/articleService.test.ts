@@ -28,8 +28,8 @@ describe("article API operations", () => {
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
-    fetchMock.mockResolvedValue({ ok: true, status: 201 });
-    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
+    fetchMock.mockResolvedValue({ ok: true, status: 201, json: async () => ({ id: "r1" }) });
+    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toEqual({ status: "saved", id: "r1" });
     expect(fetchMock.mock.calls[0]?.[1]?.headers.get("Authorization")).toBe(`Bearer ${token}`);
     expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/reader/resources");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("POST");
@@ -43,11 +43,11 @@ describe("article API operations", () => {
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404 }).mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ hasContent: false }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ hasContent: true }) });
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "r1", hasContent: true }) });
 
-    expect(await articles.checkArticle("https://example.com/story#section")).toBe("not-saved");
-    expect(await articles.checkArticle("https://example.com/story")).toBe("not-saved");
-    expect(await articles.checkArticle("https://example.com/story")).toBe("saved");
+    expect(await articles.checkArticle("https://example.com/story#section")).toEqual({ status: "not-saved" });
+    expect(await articles.checkArticle("https://example.com/story")).toEqual({ status: "not-saved" });
+    expect(await articles.checkArticle("https://example.com/story")).toEqual({ status: "saved", id: "r1" });
 
     const endpoint = fetchMock.mock.calls[0]?.[0] as URL;
     expect(endpoint.pathname).toBe("/api/reader/resources/by-url");
@@ -60,8 +60,8 @@ describe("article API operations", () => {
     const auth = await import("../../../src/background/services/authService");
     const articles = await import("../../../src/background/services/articleService");
     await auth.acceptSession({ accessToken: token, user: { email: "reader@example.com" } });
-    fetchMock.mockResolvedValue({ ok: true, status: 200 });
-    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("already-saved");
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: "r1" }) });
+    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toEqual({ status: "already-saved", id: "r1" });
   });
 
   it("requires sign in when no session is available", async () => {
@@ -83,9 +83,9 @@ describe("article API operations", () => {
       ok: true,
       status: 200,
       json: async () => ({ accessToken: token, user: { email: "reader@example.com" } }),
-    }).mockResolvedValueOnce({ ok: true, status: 201 });
+    }).mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: "r1" }) });
 
-    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toBe("saved");
+    expect(await articles.saveArticle({ title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1><p>Read me.</p></article>" })).toEqual({ status: "saved", id: "r1" });
 
     expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/api/auth/extension-refresh");
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({ method: "POST", credentials: "include" });

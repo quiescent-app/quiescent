@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import * as argon2 from "argon2";
 
+import { welcomeGuide } from "../content/welcome-guide.js";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { userModel } from "../model/user.model.js";
 import { refreshTokenModel } from "../model/refreshToken.model.js";
@@ -11,6 +12,7 @@ import {
   normalizeEmail,
   toAuthUser,
 } from "../utils/auth.utils.js";
+import { sanitizeReaderHtml } from "../utils/reader.utils.js";
 import {
   createAccessToken,
   createRefreshToken,
@@ -53,7 +55,10 @@ export class AuthService {
 
     let user: User;
     try {
-      user = await userModel.create({ email, password });
+      user = await userModel.createWithArticle({ email, password }, {
+        ...welcomeGuide,
+        content: sanitizeReaderHtml(welcomeGuide.content),
+      });
     } catch (error) {
       if (isEmailUniqueViolation(error)) {
         throw new AppError(HttpStatus.CONFLICT, "An account with this email already exists");

@@ -12,6 +12,14 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
     .orderBy(desc(readerSessions.createdAt), desc(readerSessions.id)).limit(1).as("latest_session");
   const lastOpened = readerResources.lastAccessedAt;
   const progress = sql<number>`coalesce(${latest.progress}, 0)`;
+  // Count text in saved HTML without sending article bodies to the library.
+  const wordCount = sql<number | null>`case
+    when ${readerResources.status} = 'not_started' and ${readerResources.sourceType} = 'url'
+    then regexp_count(
+      regexp_replace(${readerResources.content}, '<[^>]*>|&nbsp;|&#160;|&#x0*a0;|\u00a0', ' ', 'gi'),
+      '[^[:space:]]+'
+    )
+  end`;
 
   const domain = sql<string>`coalesce(${readerResources.sourceDomain}, 'Uploaded PDF')`;
   const order = sort === "oldest" ? asc : desc;
@@ -25,6 +33,7 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
     createdAt: readerResources.createdAt,
     lastOpenedAt: lastOpened,
     readingProgress: progress.as("readingProgress"),
+    wordCount: wordCount.as("wordCount"),
     state: readerResources.status,
   }).from(readerResources)
     .leftJoinLateral(latest, sql`true`)
