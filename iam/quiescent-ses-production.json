@@ -1,0 +1,16 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendQuiescentTransactionalEmail",
+      "Effect": "Allow",
+      "Action": "ses:SendEmail",
+      "Resource": "arn:aws:ses:us-east-2:094525992854:identity/quiescent.app",
+      "Condition": {
+        "StringEquals": {
+          "ses:FromAddress": "noreply@quiescent.app"
+        }
+      }
+    }
+  ]
+}
