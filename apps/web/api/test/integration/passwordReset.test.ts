@@ -25,8 +25,8 @@ beforeAll(async () => {
   vi.stubEnv("AWS_REGION", "us-east-2");
   vi.stubEnv("SES_FROM_EMAIL", "noreply@quiescent.app");
   vi.stubEnv("WEB_ORIGIN", origin);
-  vi.stubEnv("S3_ACCESS_KEY_ID", "test");
-  vi.stubEnv("S3_SECRET_ACCESS_KEY", "test");
+  vi.stubEnv("AWS_ACCESS_KEY_ID", "test");
+  vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test");
 });
 
 afterAll(async () => {

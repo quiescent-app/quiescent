@@ -1,5 +1,7 @@
 # Netlify production with Cloudflare DNS
 
+> Archived Netlify setup. The API now runs on Vercel and shares `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` across S3 and SES. See [the API environment example](../apps/web/api/.env.example).
+
 The production web UI and Express API run together at `https://quiescent.app`, with API routes under `/api`. Use a separate Netlify project connected to `quiescent-app/quiescent`, with `main` as its production branch. Staging continues to use its own project and `staging` branch. The Chrome extension release is separate.
 
 Repository configuration prepares the deployment; it does not create cloud resources, apply migrations, change DNS, or publish a site. Complete the steps below when ready to release.
@@ -20,9 +22,6 @@ Set these variables on the production project in the **production deploy context
 | `AWS_REGION` | `us-east-2` |
 | `SES_FROM_EMAIL` | `noreply@quiescent.app` |
 | `S3_PHOTO_BUCKET` | Existing `photo_bucket_names.production` Terraform output |
-| `S3_ACCESS_KEY_ID` | Dedicated production AWS identity's access key |
-| `S3_SECRET_ACCESS_KEY` | Corresponding secret access key |
-| `S3_SESSION_TOKEN` | Required only for temporary AWS credentials; renew before expiry |
 
 `VITE_API_BASE_URL` is public build configuration already supplied by `netlify.toml`. Do not expose database or AWS secrets through `VITE_` variables. Netlify's `nft` bundler and native dependency settings are shared with staging.
 

@@ -1,6 +1,7 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 
 import { RESET_MINUTES } from "../model/passwordReset.model.js";
+import { getAwsCredentials } from "../utils/aws-credentials.js";
 import { getWebOrigin } from "../utils/web-origin.js";
 
 export function getEmailConfig() {
@@ -11,18 +12,7 @@ export function getEmailConfig() {
     throw new Error("Missing SES configuration or insecure web origin");
   }
 
-  // Netlify's production workload user also holds the sender policy.
-  const accessKeyId = process.env["S3_ACCESS_KEY_ID"];
-  const secretAccessKey = process.env["S3_SECRET_ACCESS_KEY"];
-  const sessionToken = process.env["S3_SESSION_TOKEN"];
-  if ((accessKeyId || secretAccessKey || process.env["NODE_ENV"] === "production") &&
-      (!accessKeyId || !secretAccessKey)) {
-    throw new Error("Missing backend AWS credentials");
-  }
-  return {
-    origin, from, region,
-    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey, sessionToken } : undefined,
-  };
+  return { origin, from, region, credentials: getAwsCredentials() };
 }
 
 export async function sendPasswordReset(config: ReturnType<typeof getEmailConfig>, email: string, token: string) {
