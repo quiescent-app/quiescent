@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { SESv2Client, type SendEmailCommand } from "@aws-sdk/client-sesv2";
 import request from "supertest";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -31,6 +32,13 @@ beforeAll(async () => {
 afterAll(async () => {
   vi.unstubAllEnvs();
   await state.client?.close();
+});
+
+it("can apply the migration over existing requests without clearing rate limits", async () => {
+  const migration = await readFile(new URL("../../drizzle/0003_password-reset.sql", import.meta.url), "utf8");
+  for (let i = 0; i < 3; i++) expect(await allowResetRequest("old-ip", "old-email")).toBe(true);
+  await state.client.exec(migration);
+  expect(await allowResetRequest("old-ip", "old-email")).toBe(false);
 });
 
 it("requires the web origin and validates recovery input", async () => {
@@ -73,6 +81,9 @@ it("delivers only to registered users and consumes only the newest unexpired tok
   await reset(token, "short").expect(400);
   const results = await Promise.all([reset(token), reset(token)]);
   expect(results.map(r => r.status).sort()).toEqual([204, 400]);
+  await reset(token).expect(400);
+  const [used] = await state.database.select().from(passwordResetTokens);
+  expect(used?.consumedAt).toBeInstanceOf(Date);
   await connect().expect(401);
   const sessions = await state.database.select().from(refreshTokens);
   expect(sessions).toHaveLength(2);
@@ -84,10 +95,9 @@ it("delivers only to registered users and consumes only the newest unexpired tok
 it("limits a single IP across addresses and reopens expired windows", async () => {
   for (let i = 0; i < 20; i++) expect(await allowResetRequest("ip", "email" + i)).toBe(true);
   expect(await allowResetRequest("ip", "another")).toBe(false);
-  await state.client.exec("UPDATE password_reset_limits SET expires_at = now() - interval '1 second'");
+  await state.client.exec("UPDATE password_reset_limits SET requested_at = array_fill(now() - interval '16 minutes', ARRAY[20])");
   expect(await allowResetRequest("ip", "another")).toBe(true);
 });
-
 
 it("keeps delivery failures private and never logs the email or reset URL", async () => {
   const send = vi.spyOn(SESv2Client.prototype, "send").mockRejectedValue(new Error("sensitive detail"));

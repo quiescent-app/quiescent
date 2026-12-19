@@ -1094,42 +1094,21 @@
       "name": "password_reset_limits",
       "schema": "",
       "columns": {
-        "key": {
-          "name": "key",
+        "email_hash": {
+          "name": "email_hash",
           "type": "text",
           "primaryKey": true,
           "notNull": true
         },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
+        "requested_at": {
+          "name": "requested_at",
+          "type": "timestamp with time zone[]",
           "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "ARRAY[]::timestamptz[]"
         }
       },
-      "indexes": {
-        "password_reset_limits_expiry": {
-          "name": "password_reset_limits_expiry",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -1158,6 +1137,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "consumed_at": {
+          "name": "consumed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

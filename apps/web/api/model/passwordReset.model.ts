@@ -3,26 +3,31 @@ import { database } from "../db/client.js";
 
 export const RESET_MINUTES = 15;
 
-// Shared across serverless instances. Conflict updates serialize concurrent requests.
+// The existing email_hash column stores domain-separated HMACs for both limits.
+// Keep only the last N accepted times. A full window can advance once its
+// oldest request expires. ON CONFLICT serializes competing updates per key.
 export async function allowResetRequest(ipKey: string, emailKey: string) {
+  const capacity = sql`CASE WHEN limits.email_hash = ${ipKey} THEN 20 ELSE 3 END`;
   const result = await database.execute(sql`
     WITH cleanup AS (
       DELETE FROM password_reset_limits
-      WHERE expires_at <= now() AND key NOT IN (${ipKey}, ${emailKey})
-    ), attempts AS (
-      INSERT INTO password_reset_limits AS limits (key, attempts, expires_at)
-      VALUES (${ipKey}, 1, now() + interval '15 minutes'),
-             (${emailKey}, 1, now() + interval '15 minutes')
-      ON CONFLICT (key) DO UPDATE SET
-        attempts = CASE WHEN limits.expires_at <= now() THEN 1 ELSE limits.attempts + 1 END,
-        expires_at = CASE WHEN limits.expires_at <= now()
-          THEN excluded.expires_at ELSE limits.expires_at END
-      RETURNING key, attempts
+      WHERE email_hash NOT IN (${ipKey}, ${emailKey})
+        AND NOT (now() - interval '15 minutes' < ANY(requested_at))
+    ), accepted AS (
+      INSERT INTO password_reset_limits AS limits (email_hash, requested_at)
+      VALUES (${ipKey}, ARRAY[now()]), (${emailKey}, ARRAY[now()])
+      ON CONFLICT (email_hash) DO UPDATE SET
+        requested_at = array_append(
+          limits.requested_at[cardinality(limits.requested_at) - ${capacity} + 2:],
+          now()
+        )
+      WHERE cardinality(limits.requested_at) < ${capacity}
+         OR limits.requested_at[1] <= now() - interval '15 minutes'
+      RETURNING email_hash
     )
-    SELECT 1 FROM attempts
-    WHERE attempts > CASE WHEN key = ${ipKey} THEN 20 ELSE 3 END
+    SELECT email_hash FROM accepted
   `);
-  return result.rows.length === 0;
+  return result.rows.length === 2;
 }
 
 export async function issueReset(email: string, hash: string) {
@@ -31,7 +36,8 @@ export async function issueReset(email: string, hash: string) {
     SELECT id, ${hash}, now() + ${RESET_MINUTES} * interval '1 minute'
     FROM users WHERE email = ${email}
     ON CONFLICT (user_id) DO UPDATE SET
-      token_hash = excluded.token_hash, expires_at = excluded.expires_at
+      token_hash = excluded.token_hash, expires_at = excluded.expires_at,
+      created_at = now(), consumed_at = NULL
     RETURNING user_id
   `);
   return result.rows.length > 0;
@@ -39,7 +45,7 @@ export async function issueReset(email: string, hash: string) {
 
 export async function hasActiveReset(hash: string) {
   const result = await database.execute(sql`
-    SELECT 1 FROM password_reset_tokens WHERE token_hash = ${hash} AND expires_at > now()
+    SELECT 1 FROM password_reset_tokens WHERE token_hash = ${hash} AND expires_at > now() AND consumed_at IS NULL
   `);
   return result.rows.length > 0;
 }
@@ -48,8 +54,8 @@ export async function hasActiveReset(hash: string) {
 export async function consumeReset(hash: string, passwordHash: string) {
   const result = await database.execute(sql`
     WITH consumed AS (
-      DELETE FROM password_reset_tokens
-      WHERE token_hash = ${hash} AND expires_at > now()
+      UPDATE password_reset_tokens SET consumed_at = now()
+      WHERE token_hash = ${hash} AND expires_at > now() AND consumed_at IS NULL
       RETURNING user_id
     ), revoked AS (
       UPDATE refresh_tokens SET revoked_at = now()
