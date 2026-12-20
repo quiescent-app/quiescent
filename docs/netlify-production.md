@@ -27,9 +27,8 @@ Set these variables on the production project in the **production deploy context
 
 ## Transactional email
 
-The production API user `quiescent-prod-user` in AWS account `094525992854`
-has the inline policy [quiescent-ses-production](../iam/quiescent-ses-production.json).
-It grants `ses:SendEmail` from `noreply@quiescent.app` using the verified
+The production API user's inline IAM policy grants `ses:SendEmail`
+from `noreply@quiescent.app` using the verified
 `quiescent.app` identity in `us-east-2`. This inline policy is managed outside
 the root Terraform state. Changes to the shared production user's credentials
 affect both photo and email permissions.
