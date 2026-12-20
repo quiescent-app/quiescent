@@ -31,11 +31,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthPageLayout
-      mode="login"
-      title="Welcome to Quiescent."
-      description="Sign in or create an account to save articles and continue reading."
-    >
+    <AuthPageLayout mode="login" title="Welcome back to Quiescent.">
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="login-email">Email address</label>
         <Input
@@ -86,9 +82,16 @@ export default function LoginPage() {
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <p className="signin-switch">
+        No account yet?{" "}
+        <Link to={{ pathname: "/signup", search: location.search }} state={location.state}>
+          Create an account
+        </Link>
+      </p>
       <p className="signin-hint">
         Quiescent keeps your email, the articles you save and where you stopped reading, plus how you use the app
-        so we can improve it.
+        so we can improve it.{" "}
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>
       </p>
     </AuthPageLayout>
   );

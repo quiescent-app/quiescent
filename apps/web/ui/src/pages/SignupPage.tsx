@@ -33,7 +33,7 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthPageLayout mode="signup" title="Make room to read" description="Create an account to keep your reading in one place.">
+    <AuthPageLayout mode="signup" title="Create your Quiescent account.">
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="signup-email">Email address</label>
         <Input
