@@ -830,3 +830,20 @@ body {
   padding-left: 1.5em;
   margin-bottom: 0.5em;
 }
+
+.recovery-link {
+  color: var(--q-harbor);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.recovery-link:hover {
+  color: var(--q-ink);
+}
+
+.recovery-return {
+  display: inline-block;
+  margin-top: 1.25rem;
+}

@@ -8,6 +8,7 @@ import {
   getExtensionRefreshCookieName,
   getExtensionRefreshCookieOptions,
   getRefreshCookieOptions,
+  readRefreshCookie,
   REFRESH_COOKIE_NAME,
 } from "../utils/cookie.utils.js";
 
@@ -19,6 +20,17 @@ export class AuthController {
     const result = await authService.register({ email, password });
     res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, getRefreshCookieOptions());
     res.status(HttpStatus.CREATED).json({ user: result.user, accessToken: result.accessToken });
+  };
+
+  readonly forgotPassword: RequestHandler = async (req, res) => {
+    await authService.forgotPassword(req.body.email, req.ip ?? "unknown");
+    res.status(HttpStatus.NO_CONTENT).end();
+  };
+
+  readonly resetPassword: RequestHandler = async (req, res) => {
+    await authService.resetPassword(req.body.token, req.body.password);
+    res.clearCookie(REFRESH_COOKIE_NAME, getClearRefreshCookieOptions());
+    res.status(HttpStatus.NO_CONTENT).end();
   };
 
   readonly login: RequestHandler = async (req, res) => {
@@ -50,7 +62,9 @@ export class AuthController {
   };
 
   readonly extensionSession: RequestHandler = async (req, res) => {
-    const result = await authService.createExtensionSession(res.locals.userId);
+    const result = await authService.createExtensionSession(
+      res.locals.userId, readRefreshCookie(req.headers?.cookie),
+    );
     const { extensionId } = req.body as { extensionId: string };
     res.cookie(getExtensionRefreshCookieName(extensionId), result.refreshToken, getExtensionRefreshCookieOptions());
     res.status(HttpStatus.OK).json({ user: result.user, accessToken: result.accessToken });

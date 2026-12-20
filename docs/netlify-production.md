@@ -1,5 +1,7 @@
 # Netlify production with Cloudflare DNS
 
+> Archived Netlify setup. The API now runs on Vercel and shares `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` across S3 and SES. See [the API environment example](../apps/web/api/.env.example).
+
 The production web UI and Express API run together at `https://quiescent.app`, with API routes under `/api`. Use a separate Netlify project connected to `quiescent-app/quiescent`, with `main` as its production branch. Staging continues to use its own project and `staging` branch. The Chrome extension release is separate.
 
 Repository configuration prepares the deployment; it does not create cloud resources, apply migrations, change DNS, or publish a site. Complete the steps below when ready to release.
@@ -18,12 +20,47 @@ Set these variables on the production project in the **production deploy context
 | `WEB_ORIGIN` | `https://quiescent.app` |
 | `API_BASE_PATH` | `/api` |
 | `AWS_REGION` | `us-east-2` |
+| `SES_FROM_EMAIL` | `noreply@quiescent.app` |
 | `S3_PHOTO_BUCKET` | Existing `photo_bucket_names.production` Terraform output |
-| `S3_ACCESS_KEY_ID` | Dedicated production AWS identity's access key |
-| `S3_SECRET_ACCESS_KEY` | Corresponding secret access key |
-| `S3_SESSION_TOKEN` | Required only for temporary AWS credentials; renew before expiry |
 
 `VITE_API_BASE_URL` is public build configuration already supplied by `netlify.toml`. Do not expose database or AWS secrets through `VITE_` variables. Netlify's `nft` bundler and native dependency settings are shared with staging.
+
+## Transactional email
+
+The production API user's inline IAM policy grants `ses:SendEmail`
+from `noreply@quiescent.app` using the verified
+`quiescent.app` identity in `us-east-2`. This inline policy is managed outside
+the root Terraform state. Changes to the shared production user's credentials
+affect both photo and email permissions.
+
+The API passes the same server-only credentials to both SDK clients. For local
+testing, omit both key variables to use an authorized AWS profile. Staging and
+development require their own authorized sender. Keep production credentials
+out of both. Only use an HTTPS `WEB_ORIGIN` in production.
+
+Before deploying the API, apply the journaled `0003_password-reset.sql`
+migration. Verify the host serves the SPA at /forgot-password and /reset-password.
+Request a reset for a controlled account, open the newest link within 15 minutes,
+and confirm the previous password and used link fail. The API limits requests
+to 3 per email and 20 per client IP per 15 minutes across instances. Check that
+the hosting adapter supplies the client address through the request socket.
+Delivery errors are logged without the recipient or link. Requests return the
+same response for unknown addresses, throttling, and delivery failures.
+
+To check access without sending mail, include the requested region so the
+simulator can evaluate organization controls. Expect `allowed` for the sender
+below and a denial if you substitute another address.
+
+```bash
+aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::094525992854:user/quiescent-prod-user \
+  --action-names ses:SendEmail \
+  --resource-arns arn:aws:ses:us-east-2:094525992854:identity/quiescent.app \
+  --context-entries \
+    ContextKeyName=ses:FromAddress,ContextKeyValues=noreply@quiescent.app,ContextKeyType=string \
+    ContextKeyName=aws:RequestedRegion,ContextKeyValues=us-east-2,ContextKeyType=string \
+  --query 'EvaluationResults[0].EvalDecision'
+```
 
 ## Database and photo storage
 

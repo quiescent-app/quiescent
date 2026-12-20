@@ -75,3 +75,22 @@ export async function logout(): Promise<void> {
     setAccessToken(null);
   }
 }
+
+export async function requestPasswordReset(email: string) {
+  await postRecovery("auth/forgot-password", { email });
+}
+
+export async function resetPassword(token: string, password: string) {
+  await postRecovery("auth/reset-password", { token, password });
+  setAccessToken(null);
+}
+
+async function postRecovery(path: string, body: Record<string, string>) {
+  const response = await fetch(apiUrl(path), {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  await parseResponse<void>(response);
+}

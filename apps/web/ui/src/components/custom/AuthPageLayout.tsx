@@ -8,7 +8,7 @@ import { usePublicTheme } from "@/components/public/use-public-theme";
 import { Progress } from "@/components/ui/progress";
 
 interface AuthPageLayoutProps {
-  mode: "login" | "signup";
+  mode: "login" | "signup" | "recovery";
   title: string;
   description: string;
   children: ReactNode;
@@ -65,7 +65,7 @@ export default function AuthPageLayout({ mode, title, description, children }: A
         <section className="signin-panel" aria-labelledby="auth-title">
           <div className="signin-card">
             {/* Search and state carry the extension ID and post-login redirect across the switch */}
-            <nav className="signin-tabs" aria-label="Account">
+            {mode !== "recovery" && <nav className="signin-tabs" aria-label="Account">
               <Link
                 aria-current={mode === "login" ? "page" : undefined}
                 className="signin-tab"
@@ -82,7 +82,7 @@ export default function AuthPageLayout({ mode, title, description, children }: A
               >
                 Create account
               </Link>
-            </nav>
+            </nav>}
             <h1 id="auth-title">{title}</h1>
             <p className="signin-lead">{description}</p>
             {children}
