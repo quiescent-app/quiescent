@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext, type AuthContextType } from "../src/auth/AuthContext";
 import LoginPage from "../src/pages/LoginPage";
 
-function renderLogin() {
+function renderLogin(path = "/login") {
   const login = vi.fn().mockResolvedValue(undefined);
   const context: AuthContextType = {
     status: "unauthenticated",
@@ -17,7 +17,7 @@ function renderLogin() {
   };
   const view = render(
     <AuthContext.Provider value={context}>
-      <MemoryRouter initialEntries={["/login"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
         </Routes>
@@ -93,6 +93,16 @@ describe("LoginPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
     expect(password.type).toBe("password");
+  });
+
+  it("keeps the extension handoff on both signup links and opens privacy separately", () => {
+    renderLogin("/login?extensionId=reader");
+    for (const name of ["Create account", "Create an account"]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe("/signup?extensionId=reader");
+    }
+    const privacy = screen.getByRole("link", { name: "Privacy Policy" });
+    expect(privacy.getAttribute("href")).toBe("/privacy");
+    expect(privacy.getAttribute("target")).toBe("_blank");
   });
 
   it("marks Sign in as the current page and switches to account creation", () => {
