@@ -299,7 +299,8 @@ describe("ReaderSessionModel", () => {
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
     expect(library).toHaveLength(2);
     expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
-      state: "reading", readingProgress: 45, createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
+      state: "reading", readingProgress: 45, estimatedReadingMinutes: null,
+      createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
     await request(app).post(`/reader/resources/${resource.id}/resume`)
       .set("Authorization", `Bearer ${await createAccessToken(other.userId)}`).expect(404);

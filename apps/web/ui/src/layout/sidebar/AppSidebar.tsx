@@ -1,6 +1,8 @@
-import { NavLink, useLocation } from "react-router-dom";
-import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { FolderNavigation } from "@/library/FolderNavigation";
+import { NavLink, useLocation, useMatch } from "react-router-dom";
+import { BookOpen, Library, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "cn";
+import { useMostRecentRead } from "@/hooks/useMostRecentRead";
 
 import {
   Sidebar,
@@ -20,8 +22,13 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
   const { state, toggleSidebar, isMobile, setOpenMobile } = useSidebar();
 
   const { pathname } = useLocation();
-
-  const collapsed = state === "collapsed";
+  const mostRecentRead = useMostRecentRead();
+  const collapsed = state === "collapsed" && !isMobile;
+  const reader = useMatch("/library/read/:articleId");
+  const workspaceNavigation = mostRecentRead && !(reader && collapsed) ? [
+    ...mainNavigation,
+    { label: "Most recent read", path: `/library/read/${encodeURIComponent(mostRecentRead)}`, icon: BookOpen },
+  ] : mainNavigation;
 
   const renderNavigation = (items: typeof mainNavigation) => (
     <SidebarMenu>
@@ -30,6 +37,7 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
           <SidebarMenuButton
             render={
               <NavLink
+                end
                 aria-label={item.label}
                 to={item.path}
                 onClick={() => {
@@ -37,12 +45,13 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
                 }}
               />
             }
-            isActive={pathname === item.path || pathname.startsWith(`${item.path}/`)}
+            isActive={pathname === item.path}
             tooltip={item.label}
-            className="h-10 rounded-lg px-3 text-sm"
+            className="h-9.5 rounded-lg px-2 text-sm"
           >
             {item.icon && <item.icon className="size-4" />}
-            <span>{collapsed && !isMobile && !item.icon ? item.label[0] : item.label}</span>
+            {collapsed && item.path === "/library" && <Library aria-hidden="true" />}
+            {!collapsed && <span>{item.label}</span>}
           </SidebarMenuButton>
         </SidebarMenuItem>
       ))}
@@ -52,10 +61,11 @@ export function AppSidebar({ dark, onLogout }: { dark: boolean; onLogout: () => 
   return (
     <Sidebar collapsible="icon" className={cn("q-theme workspace-sidebar border-sidebar-border", dark && "dark")}>
       <SidebarContent>
-        <SidebarGroup className="px-3 pt-5 group-data-[collapsible=icon]:px-2">
-          <SidebarGroupLabel className="font-bold tracking-widest uppercase">Workspace</SidebarGroupLabel>
-          {renderNavigation(mainNavigation)}
+        <SidebarGroup className="px-3.5 pt-4 pb-0 group-data-[collapsible=icon]:px-2">
+          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+          {renderNavigation(workspaceNavigation)}
         </SidebarGroup>
+        <FolderNavigation />
       </SidebarContent>
 
       <SidebarFooter className="gap-2 px-3 pb-4 group-data-[collapsible=icon]:px-2">

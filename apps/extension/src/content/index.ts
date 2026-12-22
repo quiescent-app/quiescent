@@ -1,10 +1,15 @@
 import type { StartReadingProgressRequest } from "../types/readingProgress";
 import { startReadingProgressTracking } from "./readingProgress";
-import type { ArticleContentResponse } from "../types/article";
+import { isProbablyReaderable } from "@mozilla/readability";
+import type { ArticleContentResponse, ReaderableResponse } from "../types/article";
 import { captureArticle } from "./captureArticle";
 
 chrome.runtime.onMessage.addListener(
-  (message: StartReadingProgressRequest | { type: "GET_ARTICLE_CONTENT" }, _sender, sendResponse) => {
+  (message: StartReadingProgressRequest | { type: "GET_ARTICLE_CONTENT" | "CHECK_READERABLE" }, _sender, sendResponse) => {
+    if (message.type === "CHECK_READERABLE") {
+      sendResponse({ ok: true, readerable: isProbablyReaderable(document) } satisfies ReaderableResponse);
+      return;
+    }
     if (message.type === "GET_ARTICLE_CONTENT") {
       const url = window.location.href;
       const article = captureArticle(document);

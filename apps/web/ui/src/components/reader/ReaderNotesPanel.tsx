@@ -24,20 +24,21 @@ export function ReaderNotesPanel({ annotations, groups, loading, error, addingNo
   onClose: () => void;
   saving: boolean;
 }) {
+  const noteCount = annotations.filter(({ note }) => note).length;
   return (
-    <aside className="reader-notes-panel border-library-border bg-library-background px-4 py-5 text-library-foreground">
-      <header className="flex items-start justify-between gap-3">
+    <aside className="reader-notes-panel border-library-border bg-library-background text-library-foreground" aria-labelledby="reader-notes-title">
+      <header className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-xl font-semibold">Highlights and notes</h2>
-          <p className="mt-1 text-xs text-library-muted-foreground">
-            {annotations.length} highlight{annotations.length === 1 ? "" : "s"} · {annotations.filter(({ note }) => note).length} note{annotations.filter(({ note }) => note).length === 1 ? "" : "s"}
+          <h2 id="reader-notes-title">Highlights and notes</h2>
+          <p className="text-xs text-library-muted-foreground">
+            {annotations.length} highlight{annotations.length === 1 ? "" : "s"} · {noteCount} note{noteCount === 1 ? "" : "s"}
           </p>
         </div>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Close highlights and notes" disabled={addingNote} onClick={onClose}>
-          <X aria-hidden="true" />
+        <Button autoFocus={!addingNote} type="button" variant="ghost" size="icon-lg" aria-label="Close highlights and notes" disabled={addingNote} onClick={onClose}>
+          <X className="size-5" aria-hidden="true" />
         </Button>
       </header>
-      {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="mx-5 mt-3 text-sm text-destructive">{error}</p>}
 
       <Dialog.Root open={addingNote} onOpenChange={(open) => { if (!open) onCancelNote(); }}>
         <Dialog.Portal>
@@ -65,9 +66,13 @@ export function ReaderNotesPanel({ annotations, groups, loading, error, addingNo
         </Dialog.Portal>
       </Dialog.Root>
 
-      {loading ? <p role="status" className="mt-4 text-sm text-library-muted-foreground">Loading highlights and notes…</p> :
-        annotations.length === 0 ? <p className="mt-4 text-sm text-library-muted-foreground">Your highlights and notes will appear here.</p> : (
-          <div className="mt-2" aria-label="Highlights and notes">
+      {loading ? <p role="status" className="mx-5 mt-4 text-sm text-library-muted-foreground">Loading highlights and notes…</p> :
+        annotations.length === 0 ? (
+          <p className="reader-notes-empty px-5 text-center text-sm text-library-muted-foreground">
+            No highlights yet.<br />Select any text to highlight it.
+          </p>
+        ) : (
+          <div className="mt-2 px-5 pb-6">
             {groups.map(({ section, annotations: sectionAnnotations }) => (
               <section key={section} className="border-t border-library-border py-3 first:border-t-0">
                 <h3 className="mb-2 text-xs font-medium text-library-muted-foreground">{section}</h3>
@@ -75,7 +80,7 @@ export function ReaderNotesPanel({ annotations, groups, loading, error, addingNo
                   {sectionAnnotations.map((annotation) => (
                     <li key={annotation.id} className="border-b border-library-border pb-3 last:border-0">
                       <button type="button" className="block w-full text-left" onClick={() => onJump(annotation)}>
-                        <blockquote className="border-l-2 border-library-accent pl-3 text-sm text-library-muted-foreground">
+                        <blockquote className="line-clamp-2 border-l-2 border-library-accent pl-3 text-sm text-library-muted-foreground" title={annotation.quote}>
                           “{annotation.quote}”
                         </blockquote>
                       </button>

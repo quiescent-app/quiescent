@@ -4,5 +4,5 @@ interface QuiescentLogoProps {
 }
 
 export function QuiescentLogo({ dark, className }: QuiescentLogoProps) {
-  return <img alt="" className={className} src={dark ? "/quiescent-logo-dark.png" : "/quiescent-logo.png"} />;
+  return <img alt="" className={className} src={dark ? "/quiescent-logo-dark.png" : "/quiescent-logo.svg"} />;
 }

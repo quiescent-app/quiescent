@@ -42,8 +42,9 @@ describe("reader annotations", () => {
 
     applyReaderHighlights(root, [annotation, { ...annotation, id: "stale", quote: "different" }]);
 
-    expect(root.querySelector("mark")?.textContent).toBe("selected phrase");
-    expect(root.querySelectorAll("mark")).toHaveLength(1);
+    const marks = Array.from(root.querySelectorAll<HTMLElement>("mark"));
+    expect(marks.map((mark) => mark.textContent).join("")).toBe("selected phrase");
+    expect(marks.every((mark) => mark.dataset.annotationId === "annotation-1")).toBe(true);
     expect(root.textContent).toBe("before selected phrase after");
   });
 
@@ -55,5 +56,43 @@ describe("reader annotations", () => {
       { id: "reader-section-0", title: "Section one", startOffset: 7 },
       { id: "reader-section-1", title: "Section two", startOffset: 27 },
     ]);
+  });
+
+  it("captures a selection across paragraphs using offsets that match the saved quote", () => {
+    const root = document.createElement("div");
+    root.innerHTML = "<p>First   paragraph\n  wraps</p><h2>Heading</h2><p>Second paragraph</p>";
+    document.body.append(root);
+
+    const selection = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(root.querySelector("p")!.firstChild!, 8);
+    range.setEnd(root.querySelectorAll("p")[1].firstChild!, 6);
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    const selected = getSelectedText(root, selection)!;
+    expect(selected.quote).toBe("paragraph\n  wrapsHeadingSecond");
+    expect(selected.endOffset - selected.startOffset).toBe(selected.quote.length);
+    selection.removeAllRanges();
+    root.remove();
+  });
+
+  it("marks each block of a multi-paragraph highlight without moving text between blocks", () => {
+    const root = document.createElement("div");
+    root.innerHTML = "<p>One two</p>\n<h2>Head</h2>\n<p>Three four</p>";
+    const quote = "two\nHead\nThree";
+    const annotation: ReaderAnnotation = {
+      id: "multi", resourceId: "resource-1", kind: "highlight", quote, note: null,
+      startOffset: 4, endOffset: 4 + quote.length, createdAt: "2026-01-01T00:00:00Z",
+    };
+
+    applyReaderHighlights(root, [annotation]);
+
+    const marks = Array.from(root.querySelectorAll<HTMLElement>("mark[data-annotation-id='multi']"));
+    expect(marks.map((mark) => mark.textContent)).toEqual(["two", "Head", "Three"]);
+    expect(marks.map((mark) => mark.parentElement?.tagName)).toEqual(["P", "H2", "P"]);
+    expect(marks[0].tabIndex).toBe(0);
+    expect(marks[1].hasAttribute("tabindex")).toBe(false);
+    expect(root.textContent).toBe("One two\nHead\nThree four");
   });
 });
