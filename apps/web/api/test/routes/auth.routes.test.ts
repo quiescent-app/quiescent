@@ -38,6 +38,7 @@ const { authControllerMock } = vi.hoisted(() => {
       refresh: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
       logout: vi.fn<RequestHandler>((_req, res) => { res.status(204).end(); }),
       extensionSession: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
+      extensionSync: vi.fn(),
       extensionRefresh: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
     },
   };

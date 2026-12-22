@@ -165,12 +165,21 @@ export class AuthService {
   }
 
   async createExtensionSession(userId: string, cookie: string | null): Promise<AuthResult> {
+    return this.issueExtensionSession(cookie, userId);
+  }
+
+  async syncExtensionSession(cookie: string | null): Promise<AuthResult> {
+    return this.issueExtensionSession(cookie, null);
+  }
+
+  private async issueExtensionSession(cookie: string | null, expectedUserId: string | null): Promise<AuthResult> {
     // A pre-reset access JWT must not be exchangeable for a new long-lived session.
     const session = cookie && await refreshTokenModel.findByHash(hashRefreshToken(cookie));
-    if (!session || session.userId !== userId || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
+    if (!session || (expectedUserId !== null && session.userId !== expectedUserId) ||
+      session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
       throw new AppError(HttpStatus.UNAUTHORIZED, "Sign in again to connect the extension");
     }
-    const user = await userModel.findById(userId);
+    const user = await userModel.findById(session.userId);
     if (!user) throw new AppError(HttpStatus.UNAUTHORIZED, "Authentication required");
     return this.createAuthResult(user, randomUUID());
   }

@@ -3,7 +3,7 @@ import { Router, type RequestHandler } from "express";
 import { authController } from "../controller/auth.controller.js";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
-import { requireWebOrigin } from "../middleware/cors.middleware.js";
+import { isTrustedExtension, requireWebOrigin } from "../middleware/cors.middleware.js";
 import {
   EXTENSION_ID_PATTERN,
   getClearExtensionRefreshCookieOptions,
@@ -112,6 +112,13 @@ router.post("/login", requireWebOrigin(), requireCredentials, authController.log
 router.post("/refresh", requireWebOrigin(), requireRefreshToken, authController.refresh);
 router.post("/logout", requireWebOrigin(), requireLogoutRefreshToken, authController.logout);
 router.post("/extension-session", requireAuth(), requireExtensionId, authController.extensionSession);
+// Unlike refresh, sync uses the website cookie. Only our extension may exchange it.
+router.post("/extension-sync", requireExtensionOrigin, (req, _res, next) => {
+  if (!isTrustedExtension(req.header("origin"))) {
+    throw new AppError(HttpStatus.FORBIDDEN, "Request origin is not allowed");
+  }
+  next();
+}, authController.extensionSync);
 router.post("/extension-refresh", requireExtensionOrigin, requireExtensionRefreshToken, authController.extensionRefresh);
 
 export default router;
