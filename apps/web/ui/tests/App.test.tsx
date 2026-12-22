@@ -10,7 +10,7 @@ import { notifyReadingHistoryChanged } from "../src/utils/readingHistoryEvents";
 import routes from "../src/App";
 import AuthProvider from "../src/auth/AuthProvider";
 import { TooltipProvider } from "../src/components/ui/tooltip";
-import { refreshSession } from "../src/service/auth.service";
+import { login, refreshSession } from "../src/service/auth.service";
 
 vi.mock("../src/auth/authEvents", () => ({
   subscribeToAuthLoss: vi.fn(() => () => undefined),
@@ -128,6 +128,24 @@ describe("App routes", () => {
     fireEvent.click(library);
     await screen.findByRole("button", { name: "Collapse sidebar" });
     expect(library).toHaveAttribute("aria-current", "page");
+  });
+
+  it("returns to the missing article after switching accounts", async () => {
+    vi.mocked(refreshSession).mockResolvedValue(session);
+    vi.mocked(login).mockResolvedValue({ ...session, user: { ...session.user, id: "owner" } });
+    vi.mocked(useReaderSession).mockReturnValue({
+      result: { error: "This article isn’t in your current library.", notFound: true },
+      retry: vi.fn(), finishVisitRef: { current: null },
+    });
+    const router = renderApp("/library/read/article");
+    fireEvent.click(await screen.findByRole("button", { name: "Switch account" }));
+    const email = await screen.findByLabelText(/email/i);
+    fireEvent.change(email, { target: { value: "owner@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: "password" } });
+    fireEvent.submit(email.closest("form")!);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library/read/article"));
+    expect(useReaderSession).toHaveBeenCalledWith("owner", "article");
+    vi.mocked(useReaderSession).mockReset();
   });
 
   it("opens notes on demand and keeps the reader controls accessible", async () => {

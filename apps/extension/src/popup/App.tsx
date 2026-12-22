@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 
 import { previewFromTab, type ArticlePreview } from "./article";
+import type { AuthStatus } from "../types/auth";
 import type { ArticleContentResponse, ReaderableResponse } from "../types/article";
 import "./styles.css";
 
@@ -46,6 +47,7 @@ async function getArticleContent(tabId: number): Promise<ArticleContentResponse 
 
 function App() {
   const [sessionState, setSessionState] = useState<SessionState>("loading");
+  const [accountEmail, setAccountEmail] = useState<string>();
   const [saveState, setSaveState] = useState<SaveState>("ready");
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const [checkFailed, setCheckFailed] = useState(false);
@@ -100,8 +102,10 @@ function App() {
   }, []);
   useEffect(() => {
     let active = true;
-    void chrome.runtime.sendMessage({ type: "AUTH_STATUS" }).then((reply: { ok: boolean; result?: { authenticated: boolean } }) => {
-      if (active) setSessionState(reply.ok && reply.result?.authenticated ? "signed-in" : "signed-out");
+    void chrome.runtime.sendMessage({ type: "AUTH_STATUS" }).then((reply: { ok: boolean; result?: AuthStatus }) => {
+      if (!active) return;
+      setAccountEmail(reply.result?.email);
+      setSessionState(reply.ok && reply.result?.authenticated ? "signed-in" : "signed-out");
     }).catch(() => { if (active) setSessionState("signed-out"); });
     void Promise.resolve().then(() => {
       if (active) return updatePage();
@@ -297,6 +301,9 @@ function App() {
           )
         )}
 
+        {sessionState === "signed-in" && accountEmail && (
+          <p className="status-copy account-email">Signed in as {accountEmail}</p>
+        )}
         {pageState === "ready" && sessionState === "signed-in" && checkFailed && (
           <p className="status-copy notice" role="status">Could not check saved status. You can still try saving.</p>
         )}

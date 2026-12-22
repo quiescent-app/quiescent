@@ -60,10 +60,11 @@ describe("popup auth handoff", () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: "SAVE_ARTICLE", article: { title: "Story", url: "https://example.com/story", content: "<article><h1>Story</h1></article>" } });
   });
   it("shows an existing article before saving", async () => {
-    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true } }).mockResolvedValueOnce({ ok: true, result: { status: "saved", id: "r1" } });
+    sendMessage.mockResolvedValueOnce({ ok: true, result: { authenticated: true, email: "reader@example.com" } }).mockResolvedValueOnce({ ok: true, result: { status: "saved", id: "r1" } });
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(<App />);
     expect(await screen.findByText("Already in your library")).toBeDefined();
+    expect(screen.getByText("Signed in as reader@example.com")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Read now" }));
     expect(open).toHaveBeenCalledWith("http://localhost:5173/library/read/r1", "_blank");
     fireEvent.click(screen.getByRole("button", { name: "Open library" }));

@@ -1,3 +1,4 @@
+import { Bookmark } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "cn";
@@ -5,12 +6,11 @@ import { cn } from "cn";
 import { QuiescentLogo } from "@/components/custom/QuiescentLogo";
 import { ThemeToggle } from "@/components/custom/ThemeToggle";
 import { usePublicTheme } from "@/components/public/use-public-theme";
-import { Progress } from "@/components/ui/progress";
 
 interface AuthPageLayoutProps {
-  mode: "login" | "signup";
+  mode: "login" | "signup" | "recovery";
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
 }
 
@@ -33,39 +33,22 @@ export default function AuthPageLayout({ mode, title, description, children }: A
       <main className="signin-shell">
         <aside className="signin-intro" aria-label="About Quiescent">
           <div className="signin-intro-content">
-            <h2 className="signin-intro-title">Read deeply in a noisy world.</h2>
+            <h2 className="signin-intro-title">
+              <mark>Read deeply</mark> in a noisy world.
+            </h2>
             <p className="signin-intro-text">
-              Save what’s worth reading, highlight what stays with you, and pick up where you left off.
+              <strong><Bookmark aria-hidden="true" fill="currentColor" size="0.9em" />Save</strong>{" "}
+              what’s worth reading.
             </p>
-
-{/* Illustration of the reader, not real content */}
-            <div className="signin-preview" aria-hidden="true">
-              <div className="signin-preview-header">
-                <span>Focused reader</span>
-                <span>4 min read</span>
-              </div>
-              <div className="signin-preview-body">
-                <h3>The pleasure of reading slowly</h3>
-                <p>
-                  Some ideas take time to settle. On a second pass, a sentence you barely noticed can change how
-                  you understand the whole piece.
-                </p>
-                <p><mark>Give yourself time to stay with an idea.</mark></p>
-              </div>
-              <div className="signin-preview-footer">
-                <span>Reading progress</span>
-                <Progress className="signin-preview-progress" value={64} />
-                <span className="signin-preview-percent">64%</span>
-              </div>
-              <div className="signin-preview-saved">✓ Saved to Read Later</div>
-            </div>
           </div>
         </aside>
 
         <section className="signin-panel" aria-labelledby="auth-title">
           <div className="signin-card">
+            <h1 id="auth-title">{title}</h1>
+            {description && <p className="signin-lead">{description}</p>}
             {/* Search and state carry the extension ID and post-login redirect across the switch */}
-            <nav className="signin-tabs" aria-label="Account">
+            {mode !== "recovery" && <nav className="signin-tabs" aria-label="Account">
               <Link
                 aria-current={mode === "login" ? "page" : undefined}
                 className="signin-tab"
@@ -82,9 +65,7 @@ export default function AuthPageLayout({ mode, title, description, children }: A
               >
                 Create account
               </Link>
-            </nav>
-            <h1 id="auth-title">{title}</h1>
-            <p className="signin-lead">{description}</p>
+            </nav>}
             {children}
           </div>
         </section>

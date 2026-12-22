@@ -16,8 +16,13 @@ export class ReaderSessionService {
     }
     const statusChange = resource.status === "not_started" ? { from: "not_started", to: "reading" } as const : null;
     const session = await readerSessionModel.open({ userId }, resourceId, statusChange);
-    if (!session) throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
-    return session;
+    if (session) return session;
+
+    // A previous tab may still be open or may have closed before its final save.
+    // Resume its checkpoint without resetting progress or ending another visit.
+    const latest = await readerSessionModel.findLatestSession({ userId }, resourceId);
+    if (latest?.endedAt === null && latest.status === "active") return latest;
+    throw new AppError(HttpStatus.CONFLICT, "Reader resource could not be opened");
   }
 
   async findById(userId: string, id: string) {

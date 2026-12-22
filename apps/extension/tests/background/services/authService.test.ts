@@ -164,6 +164,26 @@ describe("authenticatedRequest", () => {
     expect(stored.authSession).toBeUndefined();
   });
 
+  it("keeps a newer account when an earlier refresh finishes late", async () => {
+    const auth = await signIn("expired");
+    let finishRefresh!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finishRefresh = resolve; }));
+    const pending = auth.getAuthStatus();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await auth.acceptSession({ accessToken: token, user: { email: "owner@example.com" } });
+    finishRefresh(new Response(JSON.stringify({ accessToken: "old" })));
+    await expect(pending).rejects.toThrow("Session changed");
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: true, email: "owner@example.com" });
+  });
+
+  it("shows the account returned by the refresh endpoint", async () => {
+    const auth = await signIn("expired");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      accessToken: token, user: { email: "owner@example.com" },
+    })));
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: true, email: "owner@example.com" });
+  });
+
   it("shares a single refresh between concurrent requests", async () => {
     const auth = await signIn("invalid-token");
     let finishRefresh!: (response: Response) => void;

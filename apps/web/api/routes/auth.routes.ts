@@ -93,6 +93,21 @@ const requireExtensionId: RequestHandler = (req, _res, next) => {
 const router = Router();
 
 router.post("/sign-up", requireWebOrigin(), requireCredentials, authController.signUp);
+router.post("/forgot-password", requireWebOrigin(), (req, _res, next) => {
+  const { email } = requireObjectBody(req.body);
+  if (typeof email !== "string" || email.length > 254 || !EMAIL_PATTERN.test(email.trim())) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "A valid email is required");
+  }
+  next();
+}, authController.forgotPassword);
+router.post("/reset-password", requireWebOrigin(), (req, _res, next) => {
+  const { token, password } = requireObjectBody(req.body);
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    throw new AppError(HttpStatus.BAD_REQUEST, "This reset link is invalid or expired. Request a new link.");
+  }
+  if (typeof password !== "string") throw new AppError(HttpStatus.BAD_REQUEST, "A password is required");
+  next();
+}, authController.resetPassword);
 router.post("/login", requireWebOrigin(), requireCredentials, authController.login);
 router.post("/refresh", requireWebOrigin(), requireRefreshToken, authController.refresh);
 router.post("/logout", requireWebOrigin(), requireLogoutRefreshToken, authController.logout);
