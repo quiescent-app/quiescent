@@ -78,16 +78,37 @@ async function refresh(session: Session): Promise<Session> {
   }
 }
 
-export async function getAuthStatus(): Promise<AuthStatus> {
+// Installation and popup startup can overlap. Exchange the web cookie only once.
+let statusPromise: Promise<AuthStatus> | null = null;
+
+export function getAuthStatus(): Promise<AuthStatus> {
+  statusPromise ??= resolveAuthStatus().finally(() => { statusPromise = null; });
+  return statusPromise;
+}
+
+async function resolveAuthStatus(): Promise<AuthStatus> {
+  const version = generation;
   const session = await readSession();
-  if (!session) return { authenticated: false };
-  if (expiresSoon(session.accessToken)) {
-    await refresh(session);
-    const current = await readSession();
-    if (!current) return { authenticated: false };
-    return { authenticated: true, email: current.email };
+  if (session) {
+    try {
+      const current = expiresSoon(session.accessToken) ? await refresh(session) : session;
+      return { authenticated: true, email: current.email };
+    } catch (error) {
+      if (!(error instanceof SessionExpiredError)) throw error;
+    }
   }
-  return { authenticated: true, email: session.email };
+
+  if (version !== generation) throw new Error("Session changed. Try again.");
+  const response = await fetch(apiUrl("/auth/extension-sync"), {
+    method: "POST",
+    credentials: "include",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (response.status === 401 || response.status === 403) return { authenticated: false };
+  if (!response.ok) throw new Error(await errorMessage(response));
+  const tokens = await response.json();
+  if (version !== generation) throw new Error("Session changed. Try again.");
+  return acceptSession(tokens);
 }
 
 export async function acceptSession(input: unknown): Promise<AuthStatus> {
