@@ -70,6 +70,12 @@ export class AuthController {
     res.status(HttpStatus.OK).json({ user: result.user, accessToken: result.accessToken });
   };
 
+  readonly extensionSync: RequestHandler = async (req, res) => {
+    const result = await authService.syncExtensionSession(readRefreshCookie(req.headers.cookie));
+    res.cookie(getExtensionRefreshCookieName(res.locals.extensionId), result.refreshToken, getExtensionRefreshCookieOptions());
+    res.status(HttpStatus.OK).json({ user: result.user, accessToken: result.accessToken });
+  };
+
   readonly extensionRefresh: RequestHandler = async (req, res) => {
     const { refreshToken } = req.body as { refreshToken: string };
     const cookieName = getExtensionRefreshCookieName(res.locals.extensionId);

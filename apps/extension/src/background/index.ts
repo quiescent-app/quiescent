@@ -3,7 +3,10 @@ import { checkArticle, saveArticle } from "./services/articleService";
 
 import type { SaveArticleInput } from "../types/article";
 
-chrome.runtime.onInstalled.addListener(() => console.log("Quiescent installed"));
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  // If offline or signed out, the next popup open will try again.
+  if (reason === "install") void getAuthStatus().catch(() => {});
+});
 
 chrome.runtime.onMessageExternal.addListener((message: { type?: string; tokens?: unknown }, sender, sendResponse) => {
   const allowed = import.meta.env.VITE_WEB_BASE_URL || "http://localhost:5173";

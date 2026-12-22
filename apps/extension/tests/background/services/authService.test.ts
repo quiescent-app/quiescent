@@ -42,7 +42,7 @@ describe("authentication and sessions", () => {
     await auth.acceptSession({ accessToken: expired, user: { email: "reader@example.com" } });
     fetchMock.mockResolvedValue({ ok: false, status: 401 });
 
-    await expect(auth.getAuthStatus()).rejects.toBeInstanceOf(auth.SessionExpiredError);
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: false });
     expect(stored.authSession).toBeUndefined();
   });
 
@@ -54,7 +54,39 @@ describe("authentication and sessions", () => {
     expect(stored.authSession).toEqual({ accessToken: token, email: "reader@example.com" });
   });
 
+  it("shares the web session exchange between installation and popup, then saves with the new token", async () => {
+    const auth = await import("../../../src/background/services/authService");
+    fetchMock.mockResolvedValueOnce(Response.json({ accessToken: token, user: { email: "reader@example.com" } }));
+    const status = { authenticated: true, email: "reader@example.com" };
+    expect(await Promise.all([auth.getAuthStatus(), auth.getAuthStatus()])).toEqual([status, status]);
+    expect(await auth.getAuthStatus()).toEqual(status);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0].pathname).toBe("/auth/extension-sync");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", credentials: "include" });
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    await auth.authenticatedRequest("/reader/resources", { method: "POST" });
+    expect(fetchMock.mock.calls[1][1].headers.get("Authorization")).toBe("Bearer " + token);
+  });
+
+  it("retries on popup open after the user signs in on the web", async () => {
+    const auth = await import("../../../src/background/services/authService");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ accessToken: token, user: { email: "reader@example.com" } }));
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: false });
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: true, email: "reader@example.com" });
+  });
+
+  it("recovers from a rejected extension cookie using an active web session", async () => {
+    const auth = await import("../../../src/background/services/authService");
+    await auth.acceptSession({ accessToken: "expired", user: { email: "old@example.com" } });
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ accessToken: token, user: { email: "reader@example.com" } }));
+    expect(await auth.getAuthStatus()).toEqual({ authenticated: true, email: "reader@example.com" });
+    expect(fetchMock.mock.calls.map(([url]) => url.pathname)).toEqual(["/auth/extension-refresh", "/auth/extension-sync"]);
+  });
+
   it("reports signed out when no session is available", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
     const auth = await import("../../../src/background/services/authService");
     expect(await auth.getAuthStatus()).toEqual({ authenticated: false });
   });
