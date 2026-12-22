@@ -31,6 +31,8 @@ const { authControllerMock } = vi.hoisted(() => {
 
   return {
     authControllerMock: {
+      forgotPassword: vi.fn(),
+      resetPassword: vi.fn(),
       signUp: vi.fn<RequestHandler>((_req, res) => { res.status(201).json(result); }),
       login: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),
       refresh: vi.fn<RequestHandler>((_req, res) => { res.status(200).json(result); }),

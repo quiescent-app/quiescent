@@ -6,7 +6,7 @@ import type { FinishReadingVisit, SavedReadingSession } from "@/types/reader";
 import { recoverPendingFinalSave, saveFinalCheckpoint } from "@/utils/finalReadingSave";
 
 export function useReaderSession(userId: string, articleId: string) {
-  const [result, setResult] = useState<SavedReadingSession | { error: string } | null>(null);
+  const [result, setResult] = useState<SavedReadingSession | { error: string; notFound?: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const finishVisitRef = useRef<FinishReadingVisit | null>(null);
 
@@ -57,7 +57,11 @@ export function useReaderSession(userId: string, articleId: string) {
         setResult({ ...checkpoint, resource: { ...resource, content } });
       } catch (error) {
         if (signal.aborted) return;
-        const message = error instanceof ApiError && (error.status === 404 || error.status === 409)
+        if (error instanceof ApiError && error.status === 404) {
+          setResult({ error: "This article isn’t in your current library.", notFound: true });
+          return;
+        }
+        const message = error instanceof ApiError && error.status === 409
           ? error.message : "Couldn’t open this article. Try again.";
         setResult({ error: message });
       }

@@ -267,6 +267,9 @@ describe("ReaderSessionModel", () => {
     const attempts = await Promise.all([save(first.id, update).expect(200), save(first.id, update).expect(200)]);
     for (const attempt of attempts) expect(attempt.body).toMatchObject({ ...position, progressRevision: 1 });
     await save(first.id, { ...update, progress: 10 }).expect(409);
+    expect((await resume()).body).toMatchObject({
+      id: first.id, ...position, progressRevision: 1, endedAt: null,
+    });
     const final = { ...position, scrollOffset: 200 };
     const finish = { ...final, revision: first.progressRevision, end: true };
     const ended = (await save(first.id, finish).expect(200)).body;

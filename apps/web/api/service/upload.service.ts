@@ -4,6 +4,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 
 import { AppError, HttpStatus } from "../errors/appError.js";
+import { getAwsCredentials } from "../utils/aws-credentials.js";
 import { createS3Storage, type S3Storage } from "../storage/s3.storage.js";
 
 export const PHOTO_MAX_SIZE_BYTES = 10 * 1024 * 1024;
@@ -188,14 +189,7 @@ function createPhotoStorage(): S3Storage {
   if (!region || !bucket) {
     throw new Error("AWS_REGION and S3_PHOTO_BUCKET are required for photo storage");
   }
-  const accessKeyId = process.env["S3_ACCESS_KEY_ID"];
-  const secretAccessKey = process.env["S3_SECRET_ACCESS_KEY"];
-  if (process.env["NODE_ENV"] === "production" && (!accessKeyId || !secretAccessKey)) {
-    throw new Error("S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required in production");
-  }
-  const credentials = accessKeyId && secretAccessKey
-    ? { accessKeyId, secretAccessKey, ...(process.env["S3_SESSION_TOKEN"] ? { sessionToken: process.env["S3_SESSION_TOKEN"] } : {}) }
-    : undefined;
+  const credentials = getAwsCredentials();
   return createS3Storage(new S3Client({ region, credentials }), bucket);
 }
 

@@ -9,7 +9,7 @@ type Session = {
 const SESSION_KEY = "authSession";
 const REFRESH_BUFFER_SECONDS = 60;
 let refreshPromise: Promise<Session> | null = null;
-const generation = 0;
+let generation = 0;
 let storageReady: Promise<void> | null = null;
 
 export class SessionExpiredError extends Error {}
@@ -46,11 +46,11 @@ function expiresSoon(token: string): boolean {
 }
 
 function parseTokens(body: unknown, email: string): Session {
-  const result = body as { accessToken?: unknown };
+  const result = body as { accessToken?: unknown; user?: { email?: unknown } };
   if (typeof result?.accessToken !== "string") {
     throw new Error("Invalid authentication response.");
   }
-  return { accessToken: result.accessToken, email };
+  return { accessToken: result.accessToken, email: typeof result.user?.email === "string" ? result.user.email : email };
 }
 
 async function refresh(session: Session): Promise<Session> {
@@ -95,6 +95,7 @@ export async function acceptSession(input: unknown): Promise<AuthStatus> {
   if (typeof value?.accessToken !== "string" || typeof value.user?.email !== "string") {
     throw new Error("Invalid session handoff.");
   }
+  generation += 1;
   await writeSession({ accessToken: value.accessToken, email: value.user.email });
   return { authenticated: true, email: value.user.email };
 }

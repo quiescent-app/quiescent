@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/useAuth";
 import AuthPageLayout from "@/components/custom/AuthPageLayout";
@@ -7,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
+  const location = useLocation();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,11 +31,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthPageLayout
-      mode="login"
-      title="Welcome to Quiescent."
-      description="Sign in or create an account to save articles and continue reading."
-    >
+    <AuthPageLayout mode="login" title="Welcome back to Quiescent.">
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="login-email">Email address</label>
         <Input
@@ -47,9 +45,14 @@ export default function LoginPage() {
           value={email}
         />
 
-
         <div className="auth-field">
-          <label htmlFor="login-password">Password</label>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label htmlFor="login-password">Password</label>
+            <Link className="recovery-link" to={{ pathname: "/forgot-password", search: location.search }}
+              state={{ ...location.state, email }}>
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative">
             <Input
               autoComplete="current-password"
@@ -79,9 +82,16 @@ export default function LoginPage() {
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
+      <p className="signin-switch">
+        No account yet?{" "}
+        <Link to={{ pathname: "/signup", search: location.search }} state={location.state}>
+          Create an account
+        </Link>
+      </p>
       <p className="signin-hint">
         Quiescent keeps your email, the articles you save and where you stopped reading, plus how you use the app
-        so we can improve it.
+        so we can improve it.{" "}
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>
       </p>
     </AuthPageLayout>
   );
