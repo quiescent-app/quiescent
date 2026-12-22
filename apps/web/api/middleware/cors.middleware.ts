@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { AppError, HttpStatus } from "../errors/appError.js";
 import { getWebOrigin } from "../utils/web-origin.js";
 
-const ALLOWED_METHODS = "GET,POST,PATCH,DELETE,OPTIONS";
+const ALLOWED_METHODS = "GET,POST,PUT,PATCH,DELETE,OPTIONS";
 const ALLOWED_HEADERS = "Authorization,Content-Type";
 
 /**

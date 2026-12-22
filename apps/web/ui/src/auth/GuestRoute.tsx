@@ -1,21 +1,24 @@
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router-dom";
 
+import ExtensionConnection from "./ExtensionConnection";
 import type { LoginLocationState } from "./ProtectedRoute";
+import SessionLoader from "./SessionLoader";
 import { useAuth } from "./useAuth";
 
 export default function GuestRoute() {
   const { status } = useAuth();
   const location = useLocation();
   const [params] = useSearchParams();
+  const extensionId = params.get("extensionId");
 
-  if (status === "loading") {
-    return <main className="min-h-screen p-8 text-sm text-muted-foreground" role="status">Restoring your session…</main>;
+  if (extensionId !== null) {
+    return <ExtensionConnection extensionId={extensionId} key={extensionId} status={status} />;
   }
 
-  if (status === "authenticated" && !params.has("extensionId")) {
-    const returnTo = (location.state as LoginLocationState | null)?.from;
-    return <Navigate to={returnTo ?? "/library"} replace />;
-  }
-
-  return <Outlet />;
+  const returnTo = (location.state as LoginLocationState | null)?.from;
+  return (
+    <SessionLoader loading={status === "loading"}>
+      {status === "authenticated" ? <Navigate to={returnTo ?? "/library"} replace /> : <Outlet />}
+    </SessionLoader>
+  );
 }

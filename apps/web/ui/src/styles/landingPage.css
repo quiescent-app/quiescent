@@ -475,6 +475,8 @@ body:has(.landing) #nl-badge-frame {
 }
 
 .landing-saved-turtle {
+  --saved-turtle-shell: var(--landing-success-soft);
+  --saved-turtle-feet: var(--landing-success);
   flex: none;
   color: var(--landing-ink);
 }

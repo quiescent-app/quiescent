@@ -1,17 +1,16 @@
 ﻿import { useState, type SubmitEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import ExtensionConnection from "@/auth/ExtensionConnection";
 import { useAuth } from "@/auth/useAuth";
-import AuthPageLayout, { AuthPrivacyConsent } from "@/components/custom/AuthPageLayout";
+import AuthPageLayout from "@/components/custom/AuthPageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export default function SignupPage() {
-  const { signUp, status } = useAuth();
+  const { signUp } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const extensionId = new URLSearchParams(location.search).get("extensionId");
+  const fromExtension = new URLSearchParams(location.search).has("extensionId");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +24,7 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       await signUp({ email, password });
-      if (!extensionId) navigate("/library", { replace: true });
+      if (!fromExtension) navigate("/library", { replace: true });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Account creation failed. Try again.");
     } finally {
@@ -33,14 +32,8 @@ export default function SignupPage() {
     }
   }
 
-  if (status === "authenticated" && extensionId) {
-    return <ExtensionConnection extensionId={extensionId} key={extensionId} />;
-  }
-
   return (
-    <AuthPageLayout title="Make room to read" description="Create an account to keep your reading in one place.">
-      <AuthPrivacyConsent agreed={agreed} onChange={setAgreed} />
-
+    <AuthPageLayout mode="signup" title="Make room to read" description="Create an account to keep your reading in one place.">
       <form className="signin-form" onSubmit={handleSubmit}>
         <label htmlFor="signup-email">Email address</label>
         <Input
@@ -71,6 +64,21 @@ export default function SignupPage() {
           <span className="auth-hint" id="signup-password-hint">Use at least 8 characters.</span>
         </div>
 
+        <div className="signin-agree">
+        <input
+          aria-describedby="auth-consent-hint"
+          checked={agreed}
+          id="auth-consent"
+          onChange={(event) => setAgreed(event.target.checked)}
+          type="checkbox"
+        />
+        <span>
+          <label htmlFor="auth-consent">I've read and agree to the </label>
+          <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>
+          <label htmlFor="auth-consent">.</label>
+        </span>
+      </div>
+
         {error && <p className="auth-error" role="alert">{error}</p>}
 
         <Button className="signin-action signin-submit" disabled={!agreed || submitting} type="submit">
@@ -78,9 +86,9 @@ export default function SignupPage() {
         </Button>
       </form>
 
-      <p className="auth-switch">
-        Already have an account?{" "}
-        <Link to={{ pathname: "/login", search: location.search }} state={location.state}>Sign in</Link>
+      <p className="signin-hint" id="auth-consent-hint">
+        Quiescent keeps your email, the articles you save and where you stopped reading, plus how you use the app
+        so we can improve it.
       </p>
     </AuthPageLayout>
   );

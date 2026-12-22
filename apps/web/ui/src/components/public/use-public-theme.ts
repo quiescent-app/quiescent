@@ -15,7 +15,7 @@ function getInitialTheme() {
 
 export function usePublicTheme() {
   const [theme, setTheme] = useState(getInitialTheme);
-  const nextTheme = theme === "dark" ? "light" : "dark";
+  const nextTheme: "light" | "dark" = theme === "dark" ? "light" : "dark";
 
   function toggleTheme() {
     setTheme(nextTheme);

@@ -1,29 +1,63 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu } from "@base-ui/react/menu";
-import { Check, Ellipsis, Turtle } from "lucide-react";
+import { Check, Ellipsis, Globe } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ProgressTurtle } from "@/components/custom/ProgressTurtle";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { ApiError } from "@/api/apiClient";
+import { useFolderDialog } from "@/library/useFolderDialog";
+import { useLibrary } from "@/library/useLibrary";
+import { folderService } from "@/service/folders.service";
 import { deleteLibraryItem, setLibraryItemStatus } from "@/service/library.service";
 import { libraryStatusLabels, type LibraryItem } from "@/types/library";
-import { formatDate } from "@/utils/format";
 
-const openedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const openedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 const statuses = Object.keys(libraryStatusLabels) as LibraryItem["state"][];
 
-export function LibraryCard({ item, onStatusChange, onDelete }: {
+function SourceIcon({ domain }: { domain: string }) {
+  const [failed, setFailed] = useState(false);
+  let faviconUrl: string | null = null;
+  try {
+    const url = new URL(`https://${domain}/favicon.ico`);
+    if (url.host === domain && !url.username && !url.password) faviconUrl = url.href;
+  } catch {
+    // Uploaded PDFs and missing domains have no website favicon.
+  }
+
+  return faviconUrl && !failed ? (
+    <img
+      src={faviconUrl}
+      alt=""
+      width={16}
+      height={16}
+      className="size-4 shrink-0"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  ) : <Globe className="size-4 shrink-0" aria-hidden="true" />;
+}
+
+export function LibraryCard({ item, folderId, showStatusTag, onStatusChange, onDelete }: {
   item: LibraryItem;
+  folderId?: string;
+  showStatusTag: boolean;
   onStatusChange: (id: string, status: LibraryItem["state"], restoreFocus: boolean) => void;
   onDelete: (item: LibraryItem) => void;
 }) {
+  const open = useFolderDialog();
+  const { folderIds, updateMemberships, foldersLoading, foldersError } = useLibrary();
+  const [removing, setRemoving] = useState(false);
+  const [folderError, setFolderError] = useState("");
   const card = useRef<HTMLElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
   const [statusUpdate, setStatusUpdate] = useState<"idle" | "saving" | "error">("idle");
   const [deleteState, setDeleteState] = useState<"closed" | "confirming" | "deleting" | "error">("closed");
   const isPdf = item.type === "pdf";
+  const readMinutes = item.state === "not_started" && !isPdf ? item.estimatedReadingMinutes : null;
   const itemKind = isPdf ? "PDF" : "article";
   const deleting = deleteState === "deleting";
   const progress = Number.isFinite(item.readingProgress)
@@ -45,6 +79,20 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
     }
   }
 
+  async function removeFromFolder() {
+    if (!folderId || removing) return;
+    setRemoving(true);
+    setFolderError("");
+    try {
+      const remaining = (folderIds.get(item.id) ?? []).filter(id => id !== folderId);
+      updateMemberships(await folderService.assign(item.id, remaining));
+      document.getElementById("folder-title")?.focus();
+    } catch (error) {
+      setFolderError(error instanceof ApiError ? error.message : "Changes couldn’t be saved. Check your connection and try again.");
+      setRemoving(false);
+    }
+  }
+
   async function confirmDelete() {
     if (deleting) return;
     setDeleteState("deleting");
@@ -57,9 +105,12 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
   }
 
   return (
-    <article ref={card} className="library-card">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="workspace-title min-w-0 text-[1.375rem] leading-[1.12] wrap-anywhere">
+    <article ref={card} className="library-card flex flex-col">
+      <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-2">
+        <h3 className="library-card-title min-w-0 wrap-anywhere">
+          <span className="mr-1.5 inline-block align-middle text-library-muted-foreground">
+            <SourceIcon key={item.domain} domain={item.domain} />
+          </span>
           {isPdf ? item.title : <Link to={`/library/read/${item.id}`}>{item.title}</Link>}
         </h3>
         <Menu.Root modal={false}>
@@ -68,7 +119,7 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
             id={`library-status-${item.id}`}
             aria-label={`Actions for ${item.title}`}
             aria-busy={statusUpdate === "saving"}
-            render={<Button variant="ghost" size="icon" className="-mt-1 -mr-1 aria-busy:opacity-60" />}
+            render={<Button variant="ghost" size="icon" className="-mt-1 aria-busy:opacity-60" />}
           >
             <Ellipsis aria-hidden="true" />
           </Menu.Trigger>
@@ -93,6 +144,16 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
                   ))}
                 </Menu.RadioGroup>
                 <Menu.Separator className="my-1 border-t border-library-border" />
+                <Menu.Item className="folder-action" disabled={foldersLoading || foldersError || removing}
+                  onClick={() => open({ kind: "assign", readingId: item.id, title: item.title }, menuTrigger.current ?? undefined)}>
+                  Move to folder…
+                </Menu.Item>
+                {folderId && (
+                  <Menu.Item className="folder-action" disabled={removing || foldersError} onClick={() => void removeFromFolder()}>
+                    Remove from this folder
+                  </Menu.Item>
+                )}
+                <Menu.Separator className="my-1 border-t border-library-border" />
                 <Menu.Item
                   disabled={statusUpdate === "saving"}
                   onClick={() => setDeleteState("confirming")}
@@ -105,34 +166,43 @@ export function LibraryCard({ item, onStatusChange, onDelete }: {
           </Menu.Portal>
         </Menu.Root>
       </div>
-      <p className="mt-2 text-sm wrap-anywhere italic text-library-muted-foreground">{item.domain}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-library-muted-foreground">
-        <span>Saved <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
-        {item.state === "finished" && (
-          <span className="inline-flex items-center gap-1 font-semibold text-(--workspace-finished)">
-            <Check className="size-3.5" aria-hidden="true" /> Finished
-          </span>
-        )}
-        {isPdf && <span>PDF unavailable</span>}
-      </div>
-      {item.lastOpenedAt && (
-        <p className="mt-1.5 text-xs text-library-muted-foreground">
-          Last opened <time dateTime={item.lastOpenedAt}>{openedDateFormat.format(new Date(item.lastOpenedAt))}</time>
-        </p>
+      {((!showStatusTag && item.state === "finished") || isPdf) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-library-muted-foreground">
+          {!showStatusTag && item.state === "finished" && (
+            <span className="inline-flex items-center gap-1 font-semibold text-(--workspace-finished)">
+              <Check className="size-3.5" aria-hidden="true" /> Finished
+            </span>
+          )}
+          {isPdf && <span>PDF unavailable</span>}
+        </div>
+      )}
+      {(readMinutes || item.lastOpenedAt || showStatusTag) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-library-muted-foreground">
+          {readMinutes ? <span>{readMinutes} min read</span> : null}
+          {item.lastOpenedAt && (
+            <p>Last opened <time dateTime={item.lastOpenedAt}>{openedDateFormat.format(new Date(item.lastOpenedAt))}</time></p>
+          )}
+          {showStatusTag && (
+            <span className="library-status-label ml-auto text-[0.6875rem] font-semibold" data-state={item.state}>
+              {item.state === "reading" ? "In progress" : libraryStatusLabels[item.state]}
+            </span>
+          )}
+        </div>
       )}
       {item.state === "reading" && (
-        <div className="mt-3 flex items-center gap-4 text-xs tabular-nums">
+        <div className="mt-auto flex items-center gap-4 pt-3 text-xs tabular-nums">
           <div className="relative min-w-0 flex-1">
             <Progress
               value={progress}
               aria-label={`Reading progress for ${item.title}`}
               className="[&_[data-slot=progress-indicator]]:bg-(--q-harbor) [&_[data-slot=progress-track]]:bg-library-border"
             />
-            <Turtle aria-hidden="true" className="library-progress-marker" style={{ left: `${progress}%` }} />
+            <ProgressTurtle progress={progress} />
           </div>
           <span className="min-w-7 text-right">{progress}%</span>
         </div>
       )}
+      {folderError && <p role="alert" className="mt-2 text-xs text-destructive">{folderError}</p>}
       {statusUpdate === "error" && <p role="alert" className="mt-2 text-xs text-destructive">Couldn’t update the status. Try again.</p>}
       <AlertDialog.Root open={deleteState !== "closed"} onOpenChange={(open) => {
         if (!open && !deleting) setDeleteState("closed");
