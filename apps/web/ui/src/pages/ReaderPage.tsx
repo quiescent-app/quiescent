@@ -441,6 +441,7 @@ function LibraryLink() {
 }
 
 function ReaderArticle({ userId, articleId }: { userId: string; articleId: string }) {
+  const { user, logout } = useAuth();
   const { result, retry, finishVisitRef } = useReaderSession(userId, articleId);
   const registerLogoutGuard = useOutletContext<RegisterLogoutGuard | null>();
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
@@ -471,7 +472,18 @@ function ReaderArticle({ userId, articleId }: { userId: string; articleId: strin
           {result === null ? <p role="status" className="mt-8 text-sm">Opening article…</p> : (
             <div className="mt-8 space-y-4">
               <p role="alert">{result.error}</p>
-              <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
+              {result.notFound && (
+                <p className="max-w-md text-sm wrap-anywhere">
+                  You’re signed in as {user?.email}. If you saved this article with the extension,
+                  check which account it shows. The article may also have been deleted.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {result.notFound && (
+                  <Button size="sm" onClick={() => void logout()}>Switch account</Button>
+                )}
+                <Button variant="outline" size="sm" onClick={retry}>Try again</Button>
+              </div>
             </div>
           )}
           </div>

@@ -203,6 +203,11 @@ svg.icon {
   color: var(--q-muted);
 }
 
+.account-email {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 .notice {
   border: 1px solid var(--q-rule);
   border-radius: 0.65rem;
