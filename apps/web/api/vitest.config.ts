@@ -6,6 +6,7 @@ process.env["JWT_SECRET"] ??= "test-secret-that-is-at-least-32-bytes";
 
 export default defineConfig({
   test: {
+    include: ["test/**/*.test.ts"],
     restoreMocks: true,
   },
 });
