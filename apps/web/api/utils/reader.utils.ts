@@ -18,11 +18,12 @@ export function sanitizeReaderHtml(html: string): string {
   const clean = sanitizeHtml(html, {
     allowedTags: [
       "article", "section", "div", "p", "br", "hr", "h2", "h3", "h4", "h5", "h6",
-      "a", "span", "strong", "b", "em", "i", "u", "s", "sup", "sub", "mark", "small", "abbr",
+      "a", "span", "strong", "b", "em", "i", "u", "s", "sup", "sub", "mark", "small", "time", "abbr",
       "blockquote", "q", "pre", "code", "ul", "ol", "li", "dl", "dt", "dd",
       "figure", "figcaption", "img", "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td",
     ],
     allowedAttributes: {
+      time: ["datetime"],
       a: ["href", "title"],
       img: ["src", "alt", "width", "height"],
       ol: ["start"],

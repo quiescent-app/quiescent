@@ -14,7 +14,7 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
   const progress = sql<number>`coalesce(${latest.progress}, 0)`;
   // Count text in saved HTML without sending article bodies to the library.
   const wordCount = sql<number | null>`case
-    when ${readerResources.status} = 'not_started' and ${readerResources.sourceType} = 'url'
+    when ${readerResources.sourceType} = 'url'
     then regexp_count(
       regexp_replace(${readerResources.content}, '<[^>]*>|&nbsp;|&#160;|&#x0*a0;|\u00a0', ' ', 'gi'),
       '[^[:space:]]+'
@@ -28,6 +28,7 @@ export async function listLibraryItems({ userId }: ReaderOwner, { sort, type, so
   return database.select({
     id: readerResources.id,
     title: readerResources.title,
+    url: readerResources.url,
     domain: domain.as("domain"),
     type: sql<"article" | "pdf">`case when ${readerResources.sourceType} = 'pdf' then 'pdf' else 'article' end`.as("type"),
     createdAt: readerResources.createdAt,

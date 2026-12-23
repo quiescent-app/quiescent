@@ -8,11 +8,13 @@ export interface LibraryItem {
   id: string;
   title: string;
   domain: string;
+  url?: string | null;
   type: "article" | "pdf";
   createdAt: string;
   lastOpenedAt: string | null;
   readingProgress: number;
   estimatedReadingMinutes?: number | null;
+  estimatedRemainingMinutes?: number | null;
   state: keyof typeof libraryStatusLabels;
 }
 
