@@ -52,6 +52,22 @@ it("shows the favicon beside the title without displaying the domain", async () 
   expect(screen.queryAllByText("example.com")).toHaveLength(0);
 });
 
+it("opens the original article separately from the reader, even if the favicon fails", async () => {
+  const url = "https://example.com/story?q=1";
+  vi.mocked(listLibraryItems).mockResolvedValue([
+    { ...items[0], url },
+    { ...items[1], url: "javascript:alert(1)" },
+  ]);
+  open("/library");
+  const source = await screen.findByRole("link", { name: /Open original article/ });
+  expect(source).toHaveAttribute("href", url);
+  expect(source).toHaveAttribute("target", "_blank");
+  expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  fireEvent.error(source.querySelector("img")!);
+  expect(source.querySelector("svg")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "A" })).toHaveAttribute("href", "/library/read/A");
+});
+
 it("positions the reader turtle at the saved reading percentage", async () => {
   vi.mocked(listLibraryItems).mockResolvedValue([{ ...items[0], state: "reading", readingProgress: 37 }]);
   open("/library");
@@ -61,16 +77,18 @@ it("positions the reader turtle at the saved reading percentage", async () => {
   expect(turtle).toHaveAttribute("aria-hidden", "true");
 });
 
-it.each(["/library", "/library?view=folders&folder=unfiled"])("shows estimates only for Read Later articles in %s", async path => {
+it.each(["/library", "/library?view=folders&folder=unfiled"])("shows total time for Read Later and remaining time for Reading in %s", async path => {
   vi.mocked(folderService.list).mockResolvedValue([]);
   vi.mocked(listLibraryItems).mockResolvedValue([
     { ...items[0], state: "not_started", estimatedReadingMinutes: 2 },
-    { ...items[1], estimatedReadingMinutes: 2 },
+    { ...items[1], estimatedReadingMinutes: 2, estimatedRemainingMinutes: 3 },
+    { ...items[0], id: "D", state: "reading", readingProgress: 60, estimatedReadingMinutes: 10, estimatedRemainingMinutes: 4 },
     { ...items[0], id: "C", state: "not_started", estimatedReadingMinutes: null },
   ]);
   open(path);
   expect(await screen.findByText("2 min read")).toBeVisible();
-  expect(screen.queryByText(/0 min read/)).toBeNull();
+  expect(screen.getByText("4 min left")).toBeVisible();
+  expect(screen.queryByText(/0 min read|3 min left/)).toBeNull();
 });
 
 it.each(["unfiled", "Research"])("labels every reading by status in %s", async folder => {
@@ -231,8 +249,8 @@ it("updates the folder name and color across views without replacing its reading
 
 it("distinguishes empty folders from populated ones in the list and picker", async () => {
   vi.mocked(folderService.list).mockResolvedValue([
-    { ...folders[0], readingIds: ["A", "B"] },
-    { ...folders[1], readingIds: [] },
+    { ...folders[0], color: "celadon", readingIds: ["A", "B"] },
+    { ...folders[1], color: "harbor", readingIds: [] },
   ]);
   vi.mocked(listLibraryItems).mockResolvedValue([items[0], { ...items[1], state: "reading" }]);
   open();
@@ -250,6 +268,8 @@ it("distinguishes empty folders from populated ones in the list and picker", asy
   const unchecked = screen.getByLabelText("School").closest("label")!;
   expect(checked).toHaveTextContent("Research2");
   expect(unchecked).toHaveTextContent("School0");
-  expect(checked.querySelector("[stroke-dasharray]")).toBeNull();
-  expect(unchecked.querySelector("[stroke-dasharray]")).toBeInTheDocument();
+  expect(checked.querySelector("svg")).toHaveAttribute("data-folder-color", "celadon");
+  expect(unchecked.querySelector("svg")).toHaveAttribute("data-folder-color", "harbor");
+  expect(checked.querySelector("svg")?.innerHTML).toBe(populated.querySelector("svg")!.innerHTML);
+  expect(unchecked.querySelector("svg")?.innerHTML).toBe(empty.querySelector("svg")!.innerHTML);
 });
