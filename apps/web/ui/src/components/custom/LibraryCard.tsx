@@ -58,6 +58,9 @@ export function LibraryCard({ item, folderId, showStatusTag, onStatusChange, onD
   const [deleteState, setDeleteState] = useState<"closed" | "confirming" | "deleting" | "error">("closed");
   const isPdf = item.type === "pdf";
   const readMinutes = item.state === "not_started" && !isPdf ? item.estimatedReadingMinutes : null;
+  const remainingMinutes = item.state === "reading" && !isPdf ? item.estimatedRemainingMinutes : null;
+  const sourceUrl = !isPdf && item.url && /^https?:\/\//i.test(item.url) ? item.url : null;
+  const icon = <SourceIcon key={item.domain} domain={item.domain} />;
   const itemKind = isPdf ? "PDF" : "article";
   const deleting = deleteState === "deleting";
   const progress = Number.isFinite(item.readingProgress)
@@ -109,7 +112,18 @@ export function LibraryCard({ item, folderId, showStatusTag, onStatusChange, onD
       <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-2">
         <h3 className="library-card-title min-w-0 wrap-anywhere">
           <span className="mr-1.5 inline-block align-middle text-library-muted-foreground">
-            <SourceIcon key={item.domain} domain={item.domain} />
+            {sourceUrl ? (
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open original article in a new tab: ${item.title}`}
+                title={`Open ${item.domain} in a new tab`}
+                className="-m-1 block rounded p-1 hover:bg-(--q-hover)"
+              >
+                {icon}
+              </a>
+            ) : icon}
           </span>
           {isPdf ? item.title : <Link to={`/library/read/${item.id}`}>{item.title}</Link>}
         </h3>
@@ -191,6 +205,7 @@ export function LibraryCard({ item, folderId, showStatusTag, onStatusChange, onD
       )}
       {item.state === "reading" && (
         <div className="mt-auto flex items-center gap-4 pt-3 text-xs tabular-nums">
+          {remainingMinutes ? <span>{remainingMinutes} min left</span> : null}
           <div className="relative min-w-0 flex-1">
             <Progress
               value={progress}

@@ -3,11 +3,10 @@ import type { FolderColor } from "@/types/library";
 interface FolderIconProps {
   color?: FolderColor;
   filled?: boolean;
-  picker?: boolean;
   className?: string;
 }
 
-export function FolderIcon({ color, filled = false, picker = false, className }: FolderIconProps) {
+export function FolderIcon({ color, filled = false, className }: FolderIconProps) {
   const back = "color-mix(in srgb, currentColor 18%, var(--q-surface))";
   const front = "color-mix(in srgb, currentColor 36%, var(--q-surface))";
   return (
@@ -18,13 +17,6 @@ export function FolderIcon({ color, filled = false, picker = false, className }:
           <path d="M1 18 6.5 8h19L31 18v8H1Z" />
           <path d="M1 18h9l2.5 3.5h7L22 18h9v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2Z" fill={front} />
         </>
-      ) : picker ? (
-        <g strokeWidth="1.7">
-          <circle cx="4" cy="22" r="3.2" />
-          <path d="M5 29q0-10 9-10h9q9 0 9 10Z" />
-          <path d="M12 21V6.8a6.5 6.5 0 0 1 13 0V21Z" strokeDasharray={filled ? undefined : "1.7 2.3"}
-            fill={filled ? back : "var(--q-ground)"} />
-        </g>
       ) : (
         <>
           <path d="M1 24V9a2 2 0 0 1 2-2h8l3 3h14a2 2 0 0 1 2 2v12Z" />

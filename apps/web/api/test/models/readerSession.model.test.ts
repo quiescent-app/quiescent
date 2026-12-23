@@ -302,7 +302,7 @@ describe("ReaderSessionModel", () => {
     const library = (await authenticate(request(app).get(path)).expect(200)).body;
     expect(library).toHaveLength(2);
     expect(library[0]).toEqual({ id: resource.id, title: input.title, domain: input.sourceDomain, type: "article",
-      state: "reading", readingProgress: 45, estimatedReadingMinutes: null,
+      url: input.url, state: "reading", readingProgress: 45, estimatedReadingMinutes: null, estimatedRemainingMinutes: null,
       createdAt: expect.any(String), lastOpenedAt: expect.any(String) });
     expect(library).toContainEqual(expect.objectContaining({ id: pdf.id, type: "pdf", lastOpenedAt: null }));
     await request(app).post(`/reader/resources/${resource.id}/resume`)
@@ -393,13 +393,13 @@ describe("ReaderSessionModel", () => {
     const snapshot = { url: "https://publisher.example/story", title: "Article" };
 
     await auth(app.post(base)).send({ ...snapshot, content: "<p>&nbsp;</p><script>discard</script>" }).expect(400);
-    const article = '<h1>Headline</h1><p style="display:none" onclick="discard">Read <strong>this</strong>. ' +
+    const article = '<time datetime="2026-12-21" onclick="discard">Dec 21</time><h1>Headline</h1><p style="display:none" onclick="discard">Read <strong>this</strong>. ' +
       '<a href="javascript:void(0)">Bad link</a> and <a href="https://publisher.example/next">Next</a>.</p>' +
       '<form><input value="discard"></form><script>discard</script><iframe src="https://other.example"></iframe>' +
       '<figure><img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" srcset="ignored" onerror="discard">' +
       '<img src="data:image/png;base64,AAAA"><figcaption>A bird in flight</figcaption></figure>';
     const saved = await auth(app.post(base)).send({ ...snapshot, content: article }).expect(201);
-    const expectedHtml = '<h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
+    const expectedHtml = '<time datetime="2026-12-21">Dec 21</time><h2>Headline</h2><p>Read <strong>this</strong>. <a>Bad link</a> and ' +
       '<a href="https://publisher.example/next">Next</a>.</p><figure>' +
       '<img src="https://publisher.example/image.png" alt="A bird" width="640" height="360" />' +
       '<figcaption>A bird in flight</figcaption></figure>';

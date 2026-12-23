@@ -144,7 +144,7 @@ function FolderDialog({ action, create, close }: { action: FolderAction; create:
                         <label key={entry.id} className="flex min-h-[38px] cursor-pointer items-center gap-3 px-3 py-1 hover:bg-(--q-hover)">
                           <input type="checkbox" className="size-4 shrink-0 accent-(--q-harbor)" checked={selected.includes(entry.id)}
                             onChange={() => toggle(entry.id)} aria-label={entry.name} />
-                          <FolderIcon picker color={entry.color} filled={entry.readingIds.length > 0} className="size-5" />
+                          <FolderIcon color={entry.color} filled={entry.readingIds.length > 0} className="size-5" />
                           <span className="wrap-anywhere">{entry.name}</span>
                           <span className="ml-auto text-xs text-library-muted-foreground tabular-nums">{entry.readingIds.length}</span>
                         </label>
